@@ -22,9 +22,14 @@ export class AuthService {
   currentUser = signal<User | null>(null);
 
   private TOKEN_KEY = 'jeopardy_token';
+  private readyPromise: Promise<void>;
 
   constructor() {
-    this.restoreSession();
+    this.readyPromise = this.restoreSession();
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
   }
 
   /**
@@ -204,9 +209,12 @@ export class AuthService {
         this.http.get<{ user: User }>('/api/auth/me')
       );
       this.currentUser.set(res.user);
-    } catch (e) {
-      // If token expired or invalid, log out
-      this.logout();
+    } catch (e: any) {
+      // Only clear stored token on explicit auth errors (401/403/404), not transient network/5xx errors
+      const status = e?.status;
+      if (status === 401 || status === 403 || status === 404) {
+        this.logout();
+      }
     }
   }
 

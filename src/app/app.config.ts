@@ -5,7 +5,8 @@ import { provideHttpClient, withInterceptors, HttpInterceptorFn } from '@angular
 import { routes } from './app.routes';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const token = localStorage.getItem('jeopardy_token');
+  const isInternalApi = req.url.startsWith('/api/') || req.url.startsWith(`${window.location.origin}/api/`);
+  const token = isInternalApi ? localStorage.getItem('jeopardy_token') : null;
   if (token) {
     const cloned = req.clone({
       setHeaders: {
