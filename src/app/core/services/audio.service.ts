@@ -111,18 +111,24 @@ export class AudioService {
       }
     });
 
-    // Auto-unlock AudioContext on first click or keypress
+    // Auto-unlock AudioContext on first click, touch, or keypress (Safari / mobile / Firefox compatibility)
     const unlock = () => {
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
-      } else {
-        this.getAudioContext();
+      try {
+        if (this.audioCtx && this.audioCtx.state === 'suspended') {
+          this.audioCtx.resume().catch(() => {});
+        } else {
+          this.getAudioContext();
+        }
+      } catch (e) {
+        console.warn('AudioContext unlock failed:', e);
       }
       window.removeEventListener('click', unlock, { capture: true });
       window.removeEventListener('keydown', unlock, { capture: true });
+      window.removeEventListener('touchstart', unlock, { capture: true });
     };
     window.addEventListener('click', unlock, { capture: true, passive: true });
     window.addEventListener('keydown', unlock, { capture: true, passive: true });
+    window.addEventListener('touchstart', unlock, { capture: true, passive: true });
 
     // Reactive listener to trigger sounds based on game state changes
     effect(() => {
@@ -206,12 +212,16 @@ export class AudioService {
 
         const showAnswer = state.showAnswer;
 
-        if (showAnswer) {
-          this.playSolutionAudio();
-        } else if (!state.audioPlaying || this.hasFinishedPlaying) {
-          this.pauseQuestionAudio();
-        } else {
-          this.playQuestionAudio();
+        try {
+          if (showAnswer) {
+            this.playSolutionAudio();
+          } else if (!state.audioPlaying || this.hasFinishedPlaying) {
+            this.pauseQuestionAudio();
+          } else {
+            this.playQuestionAudio();
+          }
+        } catch (e) {
+          console.warn('Question audio state update failed:', e);
         }
       } else {
         this.stopQuestionAudio();
@@ -922,12 +932,12 @@ export class AudioService {
  * Jungle.js pitch shifter helper utilities and classes (Web Audio delay line synthesis)
  */
 function createFadeBuffer(context: AudioContext, activeTime: number, fadeTime: number): AudioBuffer {
-  const length1 = activeTime * context.sampleRate;
-  const length2 = (activeTime - 2 * fadeTime) * context.sampleRate;
-  const length = length1 + length2;
+  const length1 = Math.max(1, Math.round(activeTime * context.sampleRate));
+  const length2 = Math.max(0, Math.round((activeTime - 2 * fadeTime) * context.sampleRate));
+  const length = Math.max(1, length1 + length2);
   const buffer = context.createBuffer(1, length, context.sampleRate);
   const p = buffer.getChannelData(0);
-  const fadeLength = fadeTime * context.sampleRate;
+  const fadeLength = Math.max(1, Math.round(fadeTime * context.sampleRate));
   const fadeIndex1 = fadeLength;
   const fadeIndex2 = length1 - fadeLength;
 
@@ -936,7 +946,7 @@ function createFadeBuffer(context: AudioContext, activeTime: number, fadeTime: n
     if (i < fadeIndex1) {
       value = Math.sqrt(i / fadeLength);
     } else if (i >= fadeIndex2) {
-      value = Math.sqrt(1 - (i - fadeIndex2) / fadeLength);
+      value = Math.sqrt(Math.max(0, 1 - (i - fadeIndex2) / fadeLength));
     } else {
       value = 1;
     }
@@ -951,9 +961,9 @@ function createFadeBuffer(context: AudioContext, activeTime: number, fadeTime: n
 }
 
 function createDelayTimeBuffer(context: AudioContext, activeTime: number, fadeTime: number, shiftUp: boolean): AudioBuffer {
-  const length1 = activeTime * context.sampleRate;
-  const length2 = (activeTime - 2 * fadeTime) * context.sampleRate;
-  const length = length1 + length2;
+  const length1 = Math.max(1, Math.round(activeTime * context.sampleRate));
+  const length2 = Math.max(0, Math.round((activeTime - 2 * fadeTime) * context.sampleRate));
+  const length = Math.max(1, length1 + length2);
   const buffer = context.createBuffer(1, length, context.sampleRate);
   const p = buffer.getChannelData(0);
 
