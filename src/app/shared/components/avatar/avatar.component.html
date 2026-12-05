@@ -9,6 +9,7 @@
     <svg
       viewBox="0 0 100 100"
       class="w-full h-full overflow-visible"
+      shape-rendering="geometricPrecision"
       role="img"
       [attr.aria-label]="name() ? 'Avatar von ' + name() : 'Spieler-Avatar'"
     >
@@ -67,11 +68,6 @@
           <stop offset="0%" stop-color="#fecdd3" />
           <stop offset="100%" stop-color="#fb7185" />
         </linearGradient>
-
-        <!-- Soft 3D Cast Drop Shadow Filter -->
-        <filter [attr.id]="uid + '_shadow'" x="-20%" y="-20%" width="140%" height="145%">
-          <feDropShadow dx="0" dy="3" stdDeviation="2.4" flood-color="#020617" flood-opacity="0.38" />
-        </filter>
       </defs>
 
       <!-- Single Unified Ground Contact Shadow -->
@@ -87,7 +83,6 @@
 
       <!-- Animated 3D Character Group -->
       <g
-        [attr.filter]="'url(#' + uid + '_shadow)'"
         [class.avatar-body-breathe]="shouldAnimate() && av.base !== 5"
         [class.avatar-body-ghost]="shouldAnimate() && av.base === 5"
       >
