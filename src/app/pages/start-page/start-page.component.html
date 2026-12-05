@@ -375,8 +375,20 @@
                   </div>
                 </div>
 
-                <!-- Deduct Points on Timeout Toggle -->
+                <!-- Deduct Points on Wrong Answer (including Buzzer) Toggle -->
                 <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg h-full">
+                  <app-toggle 
+                    label="Punkte abziehen bei falscher Antwort (inkl. Buzzer)" 
+                    [checked]="deductPointsOnWrong()" 
+                    (checkedChange)="onDeductWrongPointsChange($event)"
+                    class="w-full">
+                  </app-toggle>
+                </div>
+              </div>
+
+              <!-- Deduct Points on Timeout Toggle -->
+              @if (deductPointsOnWrong()) {
+                <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
                   <app-toggle 
                     label="Punkte abziehen bei Zeitablauf (Erstversuch)" 
                     [checked]="deductPointsOnTimeout()" 
@@ -384,7 +396,7 @@
                     class="w-full">
                   </app-toggle>
                 </div>
-              </div>
+              }
 
               <!-- Auto Start Timer Toggle -->
               @if (buzzerTimeout() !== '0') {
@@ -1625,6 +1637,7 @@
               <li><strong class="text-white">Stabilere Verbindungen &amp; weniger Disconnects 🔌:</strong> Leichtgewichtige <code>TIMER_TICK</code>-Updates, höheres Relay-Limit (1,5 MB), tolerantere Heartbeats (35 s) mit Hintergrund-Tab-Schutz (<code>visibilitychange</code>) und automatischer Signalisierungs-Reconnect für den Host verhindern plötzliche Abbrüche beim Tab-Wechsel oder zwischen verschiedenen Browsern.</li>
               <li><strong class="text-white">Nahtloser Fast-Reconnect &amp; Team-Fix 🔄:</strong> Spieler erhalten ein sicheres Reconnect-Token für sofortige Wiederherstellung nach kurzem Abbruch oder Seiten-Reload ohne „Name vergeben“-Fehler; außerdem schaltet die Zugreihenfolge im Team-Modus beim Kicken nun sauber weiter und zeigt während eines Reconnects ein Status-Banner an.</li>
               <li><strong class="text-white">Cross-Browser Feinschliff 🌐:</strong> Behebung von Safari-/Firefox-WebAudio- und <code>data:</code>-Bild-Fehlern sowie sauberer HTTP-Relay-Fallback selbst bei blockierten PeerJS-WebSockets.</li>
+              <li><strong class="text-white">Punkte-Abzug komplett konfigurierbar ⚙️:</strong> In den Lobby-Einstellungen lässt sich nun festlegen, ob bei falschen Antworten (inklusive Buzzer) und Zeitablauf überhaupt Punkte abgezogen werden sollen oder nicht.</li>
             </ul>
           </div>
 

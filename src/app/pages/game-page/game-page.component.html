@@ -462,7 +462,7 @@
                         variant="danger" 
                         [fullWidth]="true" 
                         (click)="onAwardPoints(false)">
-                        Falsch (-{{ activeQ?.value }} $)
+                        Falsch ({{ p2pService.gameState().deductPointsOnWrong === false ? '0' : '-' + activeQ?.value }} $)
                       </app-button>
                     </div>
                   }

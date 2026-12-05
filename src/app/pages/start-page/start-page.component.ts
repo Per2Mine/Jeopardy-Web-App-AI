@@ -227,6 +227,7 @@ export class StartPageComponent implements OnDestroy {
   showTemplateWarning = signal(false);
   buzzerTimeout = signal('20');
   deductPointsOnTimeout = signal(false);
+  deductPointsOnWrong = signal(true);
   autoStartTimer = signal(true);
   incompleteQuizWarning = signal<{ name: string; id: string } | null>(null);
 
@@ -487,6 +488,13 @@ export class StartPageComponent implements OnDestroy {
     this.deductPointsOnTimeout.set(checked);
   }
 
+  onDeductWrongPointsChange(checked: boolean) {
+    this.deductPointsOnWrong.set(checked);
+    if (!checked) {
+      this.deductPointsOnTimeout.set(false);
+    }
+  }
+
   onAutoStartTimerChange(checked: boolean) {
     this.autoStartTimer.set(checked);
   }
@@ -625,7 +633,8 @@ export class StartPageComponent implements OnDestroy {
         parseInt(this.buzzerTimeout()),
         this.deductPointsOnTimeout(),
         this.autoStartTimer(),
-        initialQuizzes
+        initialQuizzes,
+        this.deductPointsOnWrong()
       );
     } catch (err: any) {
       this.joinError.set(this.p2pService.errorMessage() || 'Raumerstellung fehlgeschlagen.');

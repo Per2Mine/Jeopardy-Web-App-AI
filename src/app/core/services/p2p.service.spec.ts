@@ -249,4 +249,71 @@ describe('P2pService', () => {
     expect(restoreSpy).not.toHaveBeenCalled();
     expect(sessionStorage.getItem('jeopardy_p2p_session')).toBeNull();
   });
+
+  it('should not deduct points on wrong buzzer answers or timeouts when deductPointsOnWrong is false', () => {
+    setupHostInTeamMode();
+    service.teamMode.set(false);
+    service.players.set([
+      { id: 'ROOM42', name: 'Host', color: '#f1b814', isHost: true, score: 0 },
+      { id: 'p1', name: 'Alice', color: '#3b82f6', isHost: false, score: 500, isOffline: false },
+      { id: 'p2', name: 'Bob', color: '#ef4444', isHost: false, score: 500, isOffline: false }
+    ]);
+    service.gameState.update(s => ({
+      ...s,
+      phase: 'QUESTION',
+      deductPointsOnTimeout: true,
+      deductPointsOnWrong: false,
+      isInitialTurn: false,
+      buzzedPlayerId: 'p1',
+      activeQuestion: { categoryIndex: 0, questionIndex: 0, value: 200, text: 'Q', answer: 'A' },
+      categories: [{ name: 'General', questions: [{ value: 200, text: 'Q', answer: 'A' }] }],
+      history: []
+    }));
+
+    service.awardPoints('p1', false);
+    expect(service.players().find(p => p.id === 'p1')?.score).toBe(500);
+    expect(service.gameState().history?.slice(-1)[0]?.value).toBe(0);
+
+    // Timeout on second player (buzzed) should also deduct 0 points
+    service.gameState.update(s => ({
+      ...s,
+      buzzedPlayerId: 'p2',
+      isInitialTurn: false
+    }));
+    (service as any).handleHostTimerTimeout();
+    expect(service.players().find(p => p.id === 'p2')?.score).toBe(500);
+  });
+
+  it('should deduct points on wrong buzzer answers and timeouts when deductPointsOnWrong is true', () => {
+    setupHostInTeamMode();
+    service.teamMode.set(false);
+    service.players.set([
+      { id: 'ROOM42', name: 'Host', color: '#f1b814', isHost: true, score: 0 },
+      { id: 'p1', name: 'Alice', color: '#3b82f6', isHost: false, score: 500, isOffline: false },
+      { id: 'p2', name: 'Bob', color: '#ef4444', isHost: false, score: 500, isOffline: false }
+    ]);
+    service.gameState.update(s => ({
+      ...s,
+      phase: 'QUESTION',
+      deductPointsOnTimeout: true,
+      deductPointsOnWrong: true,
+      isInitialTurn: false,
+      buzzedPlayerId: 'p1',
+      activeQuestion: { categoryIndex: 0, questionIndex: 0, value: 200, text: 'Q', answer: 'A' },
+      categories: [{ name: 'General', questions: [{ value: 200, text: 'Q', answer: 'A' }] }],
+      history: []
+    }));
+
+    service.awardPoints('p1', false);
+    expect(service.players().find(p => p.id === 'p1')?.score).toBe(300);
+    expect(service.gameState().history?.slice(-1)[0]?.value).toBe(-200);
+
+    service.gameState.update(s => ({
+      ...s,
+      buzzedPlayerId: 'p2',
+      isInitialTurn: false
+    }));
+    (service as any).handleHostTimerTimeout();
+    expect(service.players().find(p => p.id === 'p2')?.score).toBe(300);
+  });
 });

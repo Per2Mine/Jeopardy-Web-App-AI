@@ -68,6 +68,7 @@ export interface GameState {
   } | null;
   buzzerTimeout: number;
   deductPointsOnTimeout: boolean;
+  deductPointsOnWrong?: boolean;
   timerSeconds: number | null;
   autoStartTimer?: boolean;
   timerActive?: boolean;
@@ -235,6 +236,7 @@ export class P2pService {
       lastAnswerResult: null,
       buzzerTimeout: 20,
       deductPointsOnTimeout: false,
+      deductPointsOnWrong: true,
       timerSeconds: null,
       autoStartTimer: true,
       timerActive: false,
@@ -1294,7 +1296,8 @@ export class P2pService {
     buzzerTimeout: number,
     deductPointsOnTimeout: boolean,
     autoStartTimer: boolean,
-    selectedQuizzes: { id: string; name: string; icon: string; categoriesCount: number; questionsCount: number; }[]
+    selectedQuizzes: { id: string; name: string; icon: string; categoriesCount: number; questionsCount: number; }[],
+    deductPointsOnWrong: boolean = true
   ): Promise<void> {
     return new Promise(async (resolve, reject) => {
       this.disconnect();
@@ -1309,6 +1312,7 @@ export class P2pService {
         ...this.createInitialGameState(),
         buzzerTimeout,
         deductPointsOnTimeout,
+        deductPointsOnWrong,
         autoStartTimer,
         timerActive: false,
         selectedQuizzes
@@ -2130,7 +2134,8 @@ export class P2pService {
     const playerId = current.buzzedPlayerId;
     if (!playerId || !current.activeQuestion || current.showAnswer) return;
 
-    const shouldDeduct = !current.isInitialTurn || current.deductPointsOnTimeout;
+    const allowDeduction = current.deductPointsOnWrong !== false;
+    const shouldDeduct = allowDeduction && (!current.isInitialTurn || current.deductPointsOnTimeout);
     const value = current.activeQuestion.value;
 
     if (shouldDeduct && value > 0) {
@@ -2510,6 +2515,7 @@ export class P2pService {
       lastAnswerResult: null,
       buzzerTimeout: current.buzzerTimeout,
       deductPointsOnTimeout: current.deductPointsOnTimeout,
+      deductPointsOnWrong: current.deductPointsOnWrong !== false,
       autoStartTimer: current.autoStartTimer,
       timerActive: false,
       timerSeconds: null,
@@ -2740,14 +2746,18 @@ export class P2pService {
 
     // 1. Update score of target player
     const value = current.activeQuestion.value;
-    const updatedPlayers = this.players().map(p => {
-      if (p.id === playerId) {
-        return { ...p, score: p.score + (correct ? value : -value) };
-      }
-      return p;
-    });
-    this.players.set(updatedPlayers);
-    this.broadcastPlayerList();
+    const allowDeduction = current.deductPointsOnWrong !== false;
+    const scoreDelta = correct ? value : (allowDeduction ? -value : 0);
+    if (scoreDelta !== 0) {
+      const updatedPlayers = this.players().map(p => {
+        if (p.id === playerId) {
+          return { ...p, score: p.score + scoreDelta };
+        }
+        return p;
+      });
+      this.players.set(updatedPlayers);
+      this.broadcastPlayerList();
+    }
 
     // 2. Compute next game state
     const questionKey = `${current.activeQuestion.categoryIndex}-${current.activeQuestion.questionIndex}`;
@@ -2844,7 +2854,6 @@ export class P2pService {
 
     const player = this.players().find(p => p.id === playerId);
     const categoryName = current.categories[current.activeQuestion.categoryIndex]?.name || 'Unbekannt';
-    const scoreDelta = correct ? value : -value;
     const awardEvent: GameEvent = {
       type: 'AWARD',
       timestamp: Date.now(),
