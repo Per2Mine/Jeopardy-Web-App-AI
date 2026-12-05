@@ -84,7 +84,12 @@ export class PixelatedImageComponent implements OnChanges, AfterViewInit, OnDest
 
     const token = ++this.drawToken;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!this.src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onerror = () => {
+      console.warn('Failed to load question image for pixelation');
+    };
     img.onload = () => {
       if (this.destroyed || token !== this.drawToken || img.width <= 0 || img.height <= 0) {
         return;

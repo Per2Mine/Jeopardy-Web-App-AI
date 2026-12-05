@@ -375,8 +375,20 @@
                   </div>
                 </div>
 
-                <!-- Deduct Points on Timeout Toggle -->
+                <!-- Deduct Points on Wrong Answer (including Buzzer) Toggle -->
                 <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg h-full">
+                  <app-toggle 
+                    label="Punkte abziehen bei falscher Antwort (inkl. Buzzer)" 
+                    [checked]="deductPointsOnWrong()" 
+                    (checkedChange)="onDeductWrongPointsChange($event)"
+                    class="w-full">
+                  </app-toggle>
+                </div>
+              </div>
+
+              <!-- Deduct Points on Timeout Toggle -->
+              @if (deductPointsOnWrong()) {
+                <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
                   <app-toggle 
                     label="Punkte abziehen bei Zeitablauf (Erstversuch)" 
                     [checked]="deductPointsOnTimeout()" 
@@ -384,7 +396,7 @@
                     class="w-full">
                   </app-toggle>
                 </div>
-              </div>
+              }
 
               <!-- Auto Start Timer Toggle -->
               @if (buzzerTimeout() !== '0') {
@@ -1579,7 +1591,7 @@
     <button 
       (click)="patchNotesModalOpen.set(true)"
       class="px-2.5 py-1 text-[10px] font-bold text-white/40 hover:text-jeopardy-accent bg-white/[0.01] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/30 rounded-full transition-all duration-300 flex items-center gap-1 cursor-pointer shadow-md backdrop-blur-sm">
-      <span>v1.2.4</span>
+      <span>v1.2.5</span>
       <span class="w-1.5 h-1.5 rounded-full bg-jeopardy-accent animate-pulse"></span>
     </button>
   </div>
@@ -1614,11 +1626,25 @@
         <!-- Changelog Content -->
         <div class="flex-1 overflow-y-auto pr-2 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-white/10">
           
-          <!-- Version 1.2.4 -->
+          <!-- Version 1.2.5 -->
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-4 py-2 rounded-xl">
-              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.2.4 — Hotkeys, Live-Ping &amp; Statistik-Dashboard 📈</span>
+              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.2.5 — Verbindungs-Stabilität, Medien-Sync &amp; Browser-Fixes 🔧</span>
               <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Aktuelle Version</span>
+            </div>
+            <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
+              <li><strong class="text-white">Fragen &amp; Medien zuverlässig sichtbar 🖼️:</strong> Bilder und Audiodateien werden jetzt einmalig über einen schnellen Server-Cache geladen statt bei jedem Timer-Tick mitgesendet. Dadurch sehen alle Spieler – auch im HTTP-Relay-Fallback sowie in Firefox und Safari – ausgewählte Fragen und Updates sofort.</li>
+              <li><strong class="text-white">Stabilere Verbindungen &amp; weniger Disconnects 🔌:</strong> Leichtgewichtige <code>TIMER_TICK</code>-Updates, höheres Relay-Limit (1,5 MB), tolerantere Heartbeats (35 s) mit Hintergrund-Tab-Schutz (<code>visibilitychange</code>) und automatischer Signalisierungs-Reconnect für den Host verhindern plötzliche Abbrüche beim Tab-Wechsel oder zwischen verschiedenen Browsern.</li>
+              <li><strong class="text-white">Nahtloser Fast-Reconnect &amp; Team-Fix 🔄:</strong> Spieler erhalten ein sicheres Reconnect-Token für sofortige Wiederherstellung nach kurzem Abbruch oder Seiten-Reload ohne „Name vergeben“-Fehler; außerdem schaltet die Zugreihenfolge im Team-Modus beim Kicken nun sauber weiter und zeigt während eines Reconnects ein Status-Banner an.</li>
+              <li><strong class="text-white">Cross-Browser Feinschliff 🌐:</strong> Behebung von Safari-/Firefox-WebAudio- und <code>data:</code>-Bild-Fehlern sowie sauberer HTTP-Relay-Fallback selbst bei blockierten PeerJS-WebSockets.</li>
+              <li><strong class="text-white">Punkte-Abzug komplett konfigurierbar ⚙️:</strong> In den Lobby-Einstellungen lässt sich nun festlegen, ob bei falschen Antworten (inklusive Buzzer) und Zeitablauf überhaupt Punkte abgezogen werden sollen oder nicht.</li>
+            </ul>
+          </div>
+
+          <!-- Version 1.2.4 -->
+          <div class="flex flex-col gap-3">
+            <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
+              <span class="text-sm font-black text-white uppercase tracking-wider font-semibold">v1.2.4 — Hotkeys, Live-Ping &amp; Statistik-Dashboard 📈</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Tastatur-Hotkeys (Keyboard Shortcuts) ⌨️:</strong> Konfigurierbarer Key zum Buzzern (Spieler, Standard: Leertaste) und Schnelltasten für die Spielleitung (Host: Enter für Richtig, Backspace für Falsch, Esc zum Schließen, Leertaste zum Freigeben).</li>

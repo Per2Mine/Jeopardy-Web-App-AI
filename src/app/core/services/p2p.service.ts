@@ -1,6 +1,7 @@
 import { Injectable, signal, computed, inject, effect } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { Peer, DataConnection } from 'peerjs';
 import { Category } from './quiz.service';
 
@@ -47,6 +48,9 @@ export interface GameState {
     audioEnd?: number;
     audioSpeed?: number;
     audioPitch?: number;
+    mediaId?: string;
+    hasImage?: boolean;
+    hasAudio?: boolean;
   } | null;
   buzzedPlayerId: string | null;
   buzzerLocked: boolean;
@@ -64,6 +68,7 @@ export interface GameState {
   } | null;
   buzzerTimeout: number;
   deductPointsOnTimeout: boolean;
+  deductPointsOnWrong?: boolean;
   timerSeconds: number | null;
   autoStartTimer?: boolean;
   timerActive?: boolean;
@@ -94,7 +99,7 @@ export interface ChatMessage {
 }
 
 export interface P2pMessage {
-  type: 'JOIN_ACK' | 'PLAYER_LIST' | 'GAME_STATE' | 'KICK' | 'BUZZ' | 'START_GAME' | 'SELECT_TEAM' | 'CHAT_MSG' | 'VOTE_QUESTION' | 'JOIN_REQ' | 'HEARTBEAT' | 'PING' | 'PONG';
+  type: 'JOIN_ACK' | 'PLAYER_LIST' | 'GAME_STATE' | 'TIMER_TICK' | 'KICK' | 'BUZZ' | 'START_GAME' | 'SELECT_TEAM' | 'CHAT_MSG' | 'VOTE_QUESTION' | 'JOIN_REQ' | 'HEARTBEAT' | 'PING' | 'PONG' | 'FORCE_RECONNECT';
   senderId: string;
   payload: any;
 }
@@ -121,10 +126,17 @@ export class HttpRelayConnection {
     });
   }
 
-  close() {
+  close(silent: boolean = false) {
     if (!this.open) return;
     this.open = false;
-    this.trigger('close');
+    if (!silent) {
+      this.trigger('close');
+    }
+    this.listeners = {};
+  }
+
+  removeAllListeners() {
+    this.listeners = {};
   }
 
   on(event: 'open' | 'data' | 'close' | 'error', callback: (data?: any) => void) {
@@ -141,8 +153,9 @@ export class HttpRelayConnection {
   }
 
   trigger(event: string, data?: any) {
-    if (this.listeners[event]) {
-      this.listeners[event].forEach(cb => cb(data));
+    const list = this.listeners[event];
+    if (list) {
+      [...list].forEach(cb => cb(data));
     }
   }
 }
@@ -157,8 +170,22 @@ export class P2pService {
   private hostConnectionMap = new Map<string, any>(); // Host only: playerId -> DataConnection or HttpRelayConnection
   private clientConnection: any = null; // Client only: connection to host
   private hostFullBoards: Category[][] = []; // Host only: complete local copy of quiz templates/boards
+  private playerReconnectTokens = new Map<string, string>(); // Host only: secret per-player reconnect tokens
+  private myReconnectToken: string | null = null; // Client only: secret token for seamless reconnect
   private maxPlayersLimit = 8;
-  
+
+  private connectionAttemptId = 0;
+  private isIntentionalDisconnect = false;
+  private isReconnecting = false;
+  private lastHostMessageAt = 0;
+  private lastHeartbeatCheckTime = 0;
+  private selectQuestionSeq = 0;
+
+  // Client-side ephemeral media cache (mediaId -> { image?, audio? })
+  private mediaCache = new Map<string, { image?: string; audio?: string }>();
+  private pendingMediaFetches = new Map<string, Promise<{ image?: string; audio?: string } | null>>();
+
+  private iceServersReady: Promise<void> = Promise.resolve();
   private iceServers: any[] = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -209,6 +236,7 @@ export class P2pService {
       lastAnswerResult: null,
       buzzerTimeout: 20,
       deductPointsOnTimeout: false,
+      deductPointsOnWrong: true,
       timerSeconds: null,
       autoStartTimer: true,
       timerActive: false,
@@ -230,17 +258,127 @@ export class P2pService {
     return /^b\d{1,2}e\d{1,2}m\d{1,2}a\d{1,2}$/.test(trimmed) ? trimmed : 'b2e0m0a0';
   }
 
-  private sanitizeGameStateForClients(state: GameState): GameState {
-    if (!state || !state.activeQuestion || state.showAnswer) {
+  private generateUniqueId(prefix: string = ''): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return prefix + crypto.randomUUID();
+    }
+    const rand = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10);
+    return prefix + rand + Date.now().toString(36);
+  }
+
+  private sanitizeGameStateForClients(state: GameState, stripMediaForStorage: boolean = false): GameState {
+    if (!state || !state.activeQuestion) {
       return state;
     }
+    const aq = state.activeQuestion;
+    const shouldStripMedia = stripMediaForStorage || Boolean(aq.mediaId);
+    const shouldHideAnswer = !state.showAnswer;
+
+    if (!shouldStripMedia && !shouldHideAnswer) {
+      return state;
+    }
+
     return {
       ...state,
       activeQuestion: {
-        ...state.activeQuestion,
-        answer: ''
+        ...aq,
+        answer: shouldHideAnswer ? '' : aq.answer,
+        ...(shouldStripMedia ? { image: undefined, audio: undefined } : {})
       }
     };
+  }
+
+  private hydrateHostActiveQuestion(state: GameState): GameState {
+    if (!state || state.phase !== 'QUESTION' || !state.activeQuestion) {
+      return state;
+    }
+    const aq = state.activeQuestion;
+    if (aq.image || aq.audio) {
+      return state;
+    }
+    const boardIdx = state.currentBoardIndex || 0;
+    const fullQ = this.hostFullBoards[boardIdx]?.[aq.categoryIndex]?.questions?.[aq.questionIndex];
+    if (!fullQ) return state;
+    return {
+      ...state,
+      activeQuestion: {
+        ...aq,
+        image: fullQ.image || aq.image,
+        audio: fullQ.audio || aq.audio
+      }
+    };
+  }
+
+  private fetchClientMedia(mediaId: string): Promise<{ image?: string; audio?: string } | null> {
+    if (this.mediaCache.has(mediaId)) {
+      return Promise.resolve(this.mediaCache.get(mediaId)!);
+    }
+    if (this.pendingMediaFetches.has(mediaId)) {
+      return this.pendingMediaFetches.get(mediaId)!;
+    }
+
+    const req = firstValueFrom(
+      this.http.get<{ image?: string; audio?: string }>(`/api/p2p/media/${encodeURIComponent(mediaId)}`)
+    ).then((res) => {
+      const entry = { image: res?.image, audio: res?.audio };
+      if (this.mediaCache.size >= 15) {
+        const oldestKey = this.mediaCache.keys().next().value;
+        if (oldestKey) this.mediaCache.delete(oldestKey);
+      }
+      this.mediaCache.set(mediaId, entry);
+      this.pendingMediaFetches.delete(mediaId);
+      return entry;
+    }).catch((err) => {
+      console.warn('Failed to fetch P2P question media:', err);
+      this.pendingMediaFetches.delete(mediaId);
+      return null;
+    });
+
+    this.pendingMediaFetches.set(mediaId, req);
+    return req;
+  }
+
+  private applyClientGameState(incomingState: GameState) {
+    if (!incomingState) return;
+    const aq = incomingState.activeQuestion;
+
+    if (incomingState.phase === 'QUESTION' && aq && aq.mediaId && !aq.image && !aq.audio) {
+      const cached = this.mediaCache.get(aq.mediaId);
+      if (cached) {
+        this.gameState.set({
+          ...incomingState,
+          activeQuestion: {
+            ...aq,
+            image: cached.image,
+            audio: cached.audio
+          }
+        });
+        return;
+      }
+
+      // Apply question text & state immediately while fetching media in parallel
+      this.gameState.set(incomingState);
+      const targetMediaId = aq.mediaId;
+      this.fetchClientMedia(targetMediaId).then((media) => {
+        if (!media) return;
+        this.gameState.update((current) => {
+          if (current.phase !== 'QUESTION' || current.activeQuestion?.mediaId !== targetMediaId) {
+            return current;
+          }
+          return {
+            ...current,
+            activeQuestion: {
+              ...current.activeQuestion,
+              image: media.image ?? current.activeQuestion.image,
+              audio: media.audio ?? current.activeQuestion.audio
+            }
+          };
+        });
+      });
+      return;
+    }
+
+    this.gameState.set(incomingState);
   }
 
   private getFilteredChatForPlayer(teamId?: number): ChatMessage[] {
@@ -275,34 +413,39 @@ export class P2pService {
   private getPeerOptions(): any {
     const host = window.location.hostname;
     const secure = window.location.protocol === 'https:';
+    const port = window.location.port
+      ? parseInt(window.location.port, 10)
+      : (secure ? 443 : 80);
 
-    const options: any = {
-      host: host,
+    return {
+      host,
+      port,
       path: '/peerjs',
-      secure: secure,
+      secure,
       debug: 1,
       config: {
         iceServers: this.iceServers
       }
     };
-
-    if (window.location.port) {
-      options.port = parseInt(window.location.port, 10);
-    }
-
-    return options;
   }
 
   private fetchIceServers() {
-    this.http.get<{ iceServers: any[] }>('/api/webrtc/ice-servers').subscribe({
-      next: (res) => {
-        if (res && res.iceServers) {
-          this.iceServers = res.iceServers;
+    this.iceServersReady = new Promise<void>((resolve) => {
+      const timeout = setTimeout(() => resolve(), 600);
+      this.http.get<{ iceServers: any[] }>('/api/webrtc/ice-servers').subscribe({
+        next: (res) => {
+          clearTimeout(timeout);
+          if (res && res.iceServers) {
+            this.iceServers = res.iceServers;
+          }
+          resolve();
+        },
+        error: (err) => {
+          clearTimeout(timeout);
+          console.warn('Could not fetch custom ICE servers from backend, using default STUN', err);
+          resolve();
         }
-      },
-      error: (err) => {
-        console.warn('Could not fetch custom ICE servers from backend, using default STUN', err);
-      }
+      });
     });
   }
 
@@ -328,17 +471,21 @@ export class P2pService {
 
   // HTTP Polling Fallback System
   private isPolling = false;
+  private pollOwnerId: string | null = null;
   private pollTimer: any = null;
   private reconnectingOldIds = new Set<string>();
 
   private startPolling(myId: string) {
-    if (this.isPolling) return;
+    if (this.isPolling && this.pollOwnerId === myId) return;
+    this.stopPolling();
     this.isPolling = true;
+    this.pollOwnerId = myId;
     this.pollNext(myId);
   }
 
   private stopPolling() {
     this.isPolling = false;
+    this.pollOwnerId = null;
     if (this.pollTimer) {
       clearTimeout(this.pollTimer);
       this.pollTimer = null;
@@ -346,22 +493,22 @@ export class P2pService {
   }
 
   private pollNext(myId: string) {
-    if (!this.isPolling || !this.peer) return;
+    if (!this.isPolling || this.pollOwnerId !== myId) return;
 
     this.http.get<{ messages: Array<{ senderId: string, message: any }> }>(`/api/p2p/poll/${encodeURIComponent(myId)}`).subscribe({
       next: (res) => {
-        if (!this.isPolling) return;
+        if (!this.isPolling || this.pollOwnerId !== myId) return;
         if (res && res.messages) {
           for (const item of res.messages) {
             this.handleRelayedMessage(item.senderId, item.message);
           }
         }
-        this.pollTimer = setTimeout(() => this.pollNext(myId), 100);
+        this.pollTimer = setTimeout(() => this.pollNext(myId), 50);
       },
       error: (err) => {
-        if (!this.isPolling) return;
-        console.warn('HTTP poll failed, retrying in 2s...', err);
-        this.pollTimer = setTimeout(() => this.pollNext(myId), 2000);
+        if (!this.isPolling || this.pollOwnerId !== myId) return;
+        console.warn('HTTP poll failed, retrying in 1.5s...', err);
+        this.pollTimer = setTimeout(() => this.pollNext(myId), 1500);
       }
     });
   }
@@ -406,15 +553,26 @@ export class P2pService {
         senderId: this.myPlayerId()!,
         payload: { success: false, reason: 'invalid_name' }
       });
-      setTimeout(() => conn.close(), 500);
+      setTimeout(() => conn.close(true), 500);
       return;
     }
 
-    // Check if an OFFLINE non-host player is reconnecting (never allow overwriting the Host or an active online player)
     const originalPlayerId = typeof metadata.originalPlayerId === 'string' ? metadata.originalPlayerId : '';
+    const reconnectToken = typeof metadata.reconnectToken === 'string' ? metadata.reconnectToken : '';
     let existingPlayerIndex = -1;
 
-    if (originalPlayerId) {
+    // 1. Authenticated fast reconnect via secret reconnectToken (works even before Host heartbeat marks offline!)
+    if (originalPlayerId && reconnectToken) {
+      const expectedToken = this.playerReconnectTokens.get(originalPlayerId);
+      if (expectedToken && expectedToken === reconnectToken) {
+        existingPlayerIndex = this.players().findIndex(
+          p => !p.isHost && p.id === originalPlayerId
+        );
+      }
+    }
+
+    // 2. Fallback reconnect for OFFLINE players by ID or name
+    if (existingPlayerIndex === -1 && originalPlayerId) {
       existingPlayerIndex = this.players().findIndex(
         p => !p.isHost && p.isOffline && p.id === originalPlayerId
       );
@@ -433,7 +591,6 @@ export class P2pService {
       // Mark old ID as reconnecting so closing oldConn doesn't wipe votes/selector
       this.reconnectingOldIds.add(oldPlayerId);
 
-      // Update the connection in map (remove old, add new) BEFORE closing oldConn
       const oldConn = this.hostConnectionMap.get(oldPlayerId);
       this.hostConnectionMap.delete(oldPlayerId);
       this.hostConnectionMap.set(playerId, conn);
@@ -441,9 +598,17 @@ export class P2pService {
       this.lastSeenMap.delete(oldPlayerId);
       this.lastSeenMap.set(playerId, Date.now());
 
-      if (oldConn) {
+      const nextReconnectToken = this.playerReconnectTokens.get(oldPlayerId) || this.generateUniqueId('rt_');
+      this.playerReconnectTokens.delete(oldPlayerId);
+      this.playerReconnectTokens.set(playerId, nextReconnectToken);
+
+      if (oldConn && oldConn !== conn) {
         try {
-          oldConn.close();
+          if (oldConn instanceof HttpRelayConnection) {
+            oldConn.close(true);
+          } else {
+            oldConn.close();
+          }
         } catch (e) {
           console.warn('Error closing old connection during reconnect:', e);
         }
@@ -507,12 +672,15 @@ export class P2pService {
         });
       }
 
-      // Acknowledge the connection with sanitized gameState and team-filtered chatHistory
+      // Acknowledge the connection with assigned ID, secret reconnectToken, players list, sanitized gameState, and chatHistory
       const ackMessage: P2pMessage = {
         type: 'JOIN_ACK',
         senderId: this.myPlayerId()!,
         payload: {
           success: true,
+          assignedPlayerId: playerId,
+          reconnectToken: nextReconnectToken,
+          players: updatedPlayers,
           teamMode: this.teamMode(),
           maxTeamsLimit: this.maxTeamsLimit(),
           maxPlayersPerTeam: this.maxPlayersPerTeam(),
@@ -539,7 +707,7 @@ export class P2pService {
         senderId: this.myPlayerId()!,
         payload: { success: false, reason: 'name_taken' }
       });
-      setTimeout(() => conn.close(), 500);
+      setTimeout(() => conn.close(true), 500);
       return;
     }
 
@@ -554,13 +722,15 @@ export class P2pService {
         senderId: this.myPlayerId()!,
         payload: { success: false, reason: 'lobby_full' }
       });
-      setTimeout(() => conn.close(), 500);
+      setTimeout(() => conn.close(true), 500);
       return;
     }
 
-    // 1. Add connection to host map
+    // 1. Add connection to host map & generate secret reconnect token
     this.hostConnectionMap.set(playerId, conn);
     this.lastSeenMap.set(playerId, Date.now());
+    const newReconnectToken = this.generateUniqueId('rt_');
+    this.playerReconnectTokens.set(playerId, newReconnectToken);
 
     // 2. Assign to first team with empty slot if in team mode
     let teamId: number | undefined = undefined;
@@ -582,12 +752,15 @@ export class P2pService {
     ];
     this.players.set(updatedPlayers);
 
-    // 4. Acknowledge the connection with sanitized gameState and team-filtered chatHistory
+    // 4. Acknowledge the connection with assigned ID, reconnectToken, players, sanitized gameState, and chatHistory
     const ackMessage: P2pMessage = {
       type: 'JOIN_ACK',
       senderId: this.myPlayerId()!,
       payload: {
         success: true,
+        assignedPlayerId: playerId,
+        reconnectToken: newReconnectToken,
+        players: updatedPlayers,
         teamMode: this.teamMode(),
         maxTeamsLimit: this.maxTeamsLimit(),
         maxPlayersPerTeam: this.maxPlayersPerTeam(),
@@ -609,7 +782,40 @@ export class P2pService {
 
   constructor() {
     this.fetchIceServers();
-    
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        const state = this.connectionState();
+        if (state !== 'connected') return;
+
+        if (this.isHost()) {
+          // Grant connected clients a grace window when Host tab wakes from browser throttling
+          const now = Date.now();
+          this.lastHeartbeatCheckTime = now;
+          this.lastSeenMap.forEach((seen, id) => {
+            this.lastSeenMap.set(id, Math.max(seen, now - 10000));
+          });
+          if (this.peer && !this.peer.destroyed && this.peer.disconnected) {
+            try {
+              this.peer.reconnect();
+            } catch (e) {
+              console.warn('Host peer reconnect on visibility failed:', e);
+            }
+          }
+        } else {
+          // Client woke up: verify connection or immediately trigger reconnect
+          const connDead = !this.clientConnection || !this.clientConnection.open;
+          const staleMs = this.lastHostMessageAt > 0 ? Date.now() - this.lastHostMessageAt : 0;
+          if (connDead || staleMs > 15000) {
+            this.triggerClientReconnect();
+          } else {
+            this.sendPingToHost();
+          }
+        }
+      });
+    }
+
     // Attempt session restoration if there is a saved session
     if (sessionStorage.getItem('jeopardy_p2p_session')) {
       this.tryRestoreSession();
@@ -636,12 +842,14 @@ export class P2pService {
           playerColor: me ? me.color : '#f1b814',
           playerAvatar: me ? (me.avatar || '') : '',
           myPlayerId: myId,
+          reconnectToken: !isHost ? this.myReconnectToken : undefined,
           teamMode: tMode,
           maxPlayers: this.maxPlayersLimit,
           maxTeamsLimit: maxTeams,
           maxPlayersPerTeam: maxPerTeam,
           players: playersList,
-          gameState: isHost ? gState : this.sanitizeGameStateForClients(gState)
+          // Strip large base64 media from sessionStorage to avoid QuotaExceededError across browsers
+          gameState: this.sanitizeGameStateForClients(gState, true)
         };
         try {
           sessionStorage.setItem('jeopardy_p2p_session', JSON.stringify(sessionData));
@@ -653,15 +861,25 @@ export class P2pService {
       }
     });
 
-    // Ping/Pong Interval for Clients to monitor latency to the Host
+    // Ping/Pong & liveness monitor for Clients
     let pingInterval: any = null;
     effect(() => {
       const state = this.connectionState();
       const isHost = this.isHost();
-      
+
       if (state === 'connected' && !isHost) {
+        if (this.lastHostMessageAt === 0) {
+          this.lastHostMessageAt = Date.now();
+        }
         if (!pingInterval) {
           pingInterval = setInterval(() => {
+            if (this.connectionState() !== 'connected' || this.isHost()) return;
+            const silenceMs = this.lastHostMessageAt > 0 ? Date.now() - this.lastHostMessageAt : 0;
+            if (silenceMs > 15000 || !this.clientConnection || !this.clientConnection.open) {
+              console.warn(`Client detected stale/silent host connection (${silenceMs}ms), reconnecting...`);
+              this.triggerClientReconnect();
+              return;
+            }
             this.sendPingToHost();
           }, 3000);
         }
@@ -671,6 +889,39 @@ export class P2pService {
           pingInterval = null;
           this.myPing.set(0);
         }
+      }
+    });
+  }
+
+  private triggerClientReconnect() {
+    if (this.isHost() || this.isIntentionalDisconnect || this.wasKicked() || this.isReconnecting) {
+      return;
+    }
+    const hasSavedSession = sessionStorage.getItem('jeopardy_p2p_session');
+    if (!hasSavedSession) {
+      this.disconnect();
+      this.hostDisconnected.set(true);
+      return;
+    }
+
+    this.isReconnecting = true;
+    this.stopHeartbeat();
+    this.connectionState.set('connecting');
+
+    this.tryRestoreSession().then((success) => {
+      this.isReconnecting = false;
+      if (!success) {
+        const hadJoinError = Boolean(this.errorMessage());
+        this.disconnect();
+        if (!hadJoinError && !this.wasKicked()) {
+          this.hostDisconnected.set(true);
+        }
+      }
+    }).catch(() => {
+      this.isReconnecting = false;
+      this.disconnect();
+      if (!this.wasKicked()) {
+        this.hostDisconnected.set(true);
       }
     });
   }
@@ -711,9 +962,15 @@ export class P2pService {
   }
 
   private restoreHostRoom(session: any): Promise<boolean> {
-    return new Promise((resolve) => {
-      this.cleanupForReconnection(); // Clear any existing instance state first
-      
+    const attemptId = ++this.connectionAttemptId;
+    return new Promise(async (resolve) => {
+      this.cleanupForReconnection();
+      await this.iceServersReady;
+      if (attemptId !== this.connectionAttemptId) {
+        resolve(false);
+        return;
+      }
+
       // Restore hostFullBoards
       const fullBoardsStr = sessionStorage.getItem('jeopardy_host_full_boards');
       if (fullBoardsStr) {
@@ -734,53 +991,72 @@ export class P2pService {
       this.errorMessage.set('');
 
       const formattedCode = session.roomCode.toUpperCase().trim();
-      
+      let settled = false;
+
       // Initialize Peer with host room code
       this.peer = new Peer(formattedCode, this.getPeerOptions());
 
       this.peer.on('open', (id) => {
+        if (attemptId !== this.connectionAttemptId) return;
+        settled = true;
         this.isHost.set(true);
         this.roomCode.set(id);
         this.myPlayerId.set(id);
         this.startPolling(id);
-        
-        // Restore players, but mark everyone else as offline (waiting for them to reconnect)
+
+        // Restore players, marking non-host players offline until they reconnect
         const restoredPlayers = (session.players || []).map((p: Player) => {
           if (p.id === id) {
-            return p; // Host is online
+            return p;
           }
           return { ...p, isOffline: true };
         });
         this.players.set(restoredPlayers);
 
-        // Restore game state
+        // Restore game state (re-hydrating question media from hostFullBoards if stripped)
         if (session.gameState) {
-          this.gameState.set(session.gameState);
+          this.gameState.set(this.hydrateHostActiveQuestion(session.gameState));
         }
 
         this.connectionState.set('connected');
-
-        // Setup host connection listeners
         this.setupHostListeners();
         this.startHostHeartbeatCheck();
 
-        // If game was already in progress, navigate to /game
         if (this.gameState().phase !== 'LOBBY') {
           this.router.navigate(['/game']);
         }
         resolve(true);
       });
 
+      this.peer.on('disconnected', () => {
+        if (attemptId !== this.connectionAttemptId || this.isIntentionalDisconnect) return;
+        if (this.peer && !this.peer.destroyed && this.connectionState() === 'connected') {
+          setTimeout(() => {
+            if (this.peer && !this.peer.destroyed && this.peer.disconnected && this.connectionState() === 'connected') {
+              try {
+                this.peer.reconnect();
+              } catch (e) {
+                console.warn('Host peer signaling reconnect failed:', e);
+              }
+            }
+          }, 1000);
+        }
+      });
+
       this.peer.on('error', (err: any) => {
-        const isNonFatal = err.type === 'negotiation-failed' || 
-                            err.type === 'webrtc' || 
+        if (attemptId !== this.connectionAttemptId) return;
+        const isNonFatal = err.type === 'negotiation-failed' ||
+                            err.type === 'webrtc' ||
                             err.type === 'connection-closed' ||
+                            err.type === 'network' ||
+                            err.type === 'socket-error' ||
                             (err.message && (err.message.includes('Negotiation') || err.message.includes('ICE') || err.message.includes('WebRTC')));
-        if (isNonFatal) {
+        if (settled || isNonFatal) {
           console.warn('Ignoring non-fatal PeerJS Restore Host error:', err);
           return;
         }
 
+        settled = true;
         console.error('PeerJS Restore Host Error:', err);
         this.connectionState.set('error');
         if (err.type === 'unavailable-id') {
@@ -796,95 +1072,213 @@ export class P2pService {
 
   private restoreClientRoom(session: any): Promise<boolean> {
     this.logDebug('[Client] restoreClientRoom started with session:', session);
-    return new Promise((resolve) => {
-      this.cleanupForReconnection();
+    const formattedCode = session.roomCode.toUpperCase().trim();
+    const savedToken = typeof session.reconnectToken === 'string'
+      ? session.reconnectToken
+      : (this.myReconnectToken || '');
+    if (savedToken) {
+      this.myReconnectToken = savedToken;
+    }
+
+    return this.connectToHostWithFallback(
+      formattedCode,
+      {
+        name: session.playerName,
+        color: session.playerColor,
+        avatar: session.playerAvatar || '',
+        originalPlayerId: session.myPlayerId,
+        reconnectToken: savedToken
+      },
+      true
+    ).then(() => true).catch(() => false);
+  }
+
+  /**
+   * Unified client connection flow: tries WebRTC first, seamlessly falls back to HTTP Relay
+   * even if PeerJS signaling WebSocket fails/hangs or WebRTC DataChannel times out.
+   */
+  private connectToHostWithFallback(formattedCode: string, metadata: any, isRestore: boolean): Promise<void> {
+    const attemptId = ++this.connectionAttemptId;
+    return new Promise(async (resolve, reject) => {
+      if (isRestore) {
+        this.cleanupForReconnection();
+      } else {
+        this.disconnect();
+        // disconnect() incremented connectionAttemptId; capture new id? Actually check below via local attemptId after disconnect
+      }
+
+      const activeAttemptId = ++this.connectionAttemptId;
       this.wasKicked.set(false);
       this.hostDisconnected.set(false);
       this.connectionState.set('connecting');
       this.errorMessage.set('');
 
-      const formattedCode = session.roomCode.toUpperCase().trim();
+      await this.iceServersReady;
+      if (activeAttemptId !== this.connectionAttemptId) {
+        reject(new Error('Superseded'));
+        return;
+      }
 
-      // Initialize Peer with a random ID
-      this.peer = new Peer(this.getPeerOptions());
+      let settled = false;
+      let fallbackStarted = false;
+      let webrtcAbandoned = false;
+      let webrtcConn: DataConnection | null = null;
+      let webrtcFallbackTimer: any = null;
+      let overallTimeout: any = null;
+
+      const clearTimers = () => {
+        if (webrtcFallbackTimer) {
+          clearTimeout(webrtcFallbackTimer);
+          webrtcFallbackTimer = null;
+        }
+        if (overallTimeout) {
+          clearTimeout(overallTimeout);
+          overallTimeout = null;
+        }
+      };
+
+      const finishSuccess = () => {
+        if (settled || activeAttemptId !== this.connectionAttemptId) return;
+        settled = true;
+        clearTimers();
+        this.lastHostMessageAt = Date.now();
+        resolve();
+      };
+
+      const finishError = (err: any) => {
+        if (settled || activeAttemptId !== this.connectionAttemptId) return;
+        settled = true;
+        clearTimers();
+        if (isRestore && !this.errorMessage()) {
+          // Keep errorMessage clean unless JOIN_ACK explicitly rejected
+        }
+        reject(err);
+      };
+
+      const startHttpRelayFallback = (reason: string) => {
+        if (settled || fallbackStarted || activeAttemptId !== this.connectionAttemptId) return;
+        fallbackStarted = true;
+        webrtcAbandoned = true;
+        if (webrtcFallbackTimer) {
+          clearTimeout(webrtcFallbackTimer);
+          webrtcFallbackTimer = null;
+        }
+
+        console.warn(`Falling back to HTTP relay (${reason})...`);
+
+        if (webrtcConn) {
+          try {
+            webrtcConn.close();
+          } catch (e) {}
+          webrtcConn = null;
+        }
+
+        // Use a dedicated relay peer ID so an abandoned WebRTC DataConnection can never collide on Host
+        const relayId = this.generateUniqueId('relay_');
+        this.myPlayerId.set(relayId);
+
+        const relayConn = new HttpRelayConnection(
+          formattedCode,
+          relayId,
+          this.http,
+          metadata
+        );
+
+        this.clientConnection = relayConn;
+        this.startPolling(relayId);
+        this.setupClientListeners(relayConn as any, formattedCode, finishSuccess, finishError, activeAttemptId);
+
+        relayConn.send({
+          type: 'JOIN_REQ',
+          senderId: relayId,
+          payload: metadata
+        });
+      };
+
+      // Overall 15s connection budget
+      overallTimeout = setTimeout(() => {
+        if (!settled && activeAttemptId === this.connectionAttemptId && this.connectionState() === 'connecting') {
+          this.disconnect();
+          this.errorMessage.set('Spielraum antwortet nicht oder existiert nicht.');
+          finishError(new Error('Timeout connecting to host'));
+        }
+      }, 15000);
+
+      // Start WebRTC fallback deadline immediately (covers signaling socket stall OR WebRTC ICE failure)
+      webrtcFallbackTimer = setTimeout(() => {
+        startHttpRelayFallback('WebRTC timeout');
+      }, isRestore ? 2200 : 1800);
+
+      try {
+        this.peer = new Peer(this.getPeerOptions());
+      } catch (e) {
+        startHttpRelayFallback('Peer init error');
+        return;
+      }
 
       this.peer.on('open', (myId) => {
-        this.logDebug('[Client] Peer opened. New peer ID:', myId);
+        if (settled || fallbackStarted || activeAttemptId !== this.connectionAttemptId) return;
         this.myPlayerId.set(myId);
-        
-        // Connect to the Host using the room code
-        this.logDebug(`[Client] Initiating connection to host: ${formattedCode} with originalPlayerId: ${session.myPlayerId}`);
-        const conn = this.peer!.connect(formattedCode, {
-          metadata: { 
-            name: session.playerName, 
-            color: session.playerColor, 
-            avatar: session.playerAvatar || '',
-            originalPlayerId: session.myPlayerId
-          },
-          reliable: true
-        });
 
-        let webRtcOk = false;
-        conn.on('open', () => {
-          this.logDebug('[Client] WebRTC connection open events fired. Setting setupClientListeners...');
-          webRtcOk = true;
-          this.setupClientListeners(conn, formattedCode, () => {
-            this.logDebug('[Client] Session restore successful!');
-            resolve(true);
-          }, (err) => {
-            this.logDebug('[Client] Session restore failed in listeners:', err);
-            sessionStorage.removeItem('jeopardy_p2p_session');
-            resolve(false);
+        try {
+          webrtcConn = this.peer!.connect(formattedCode, {
+            metadata,
+            reliable: true
           });
+        } catch (e) {
+          startHttpRelayFallback('Peer.connect exception');
+          return;
+        }
+
+        if (!webrtcConn) {
+          startHttpRelayFallback('Peer.connect returned null');
+          return;
+        }
+
+        // Attach data/message listener immediately BEFORE open so early JOIN_ACK is never lost
+        this.setupClientMessageListener(webrtcConn, finishSuccess, finishError, activeAttemptId, () => !webrtcAbandoned);
+
+        webrtcConn.on('open', () => {
+          if (webrtcAbandoned || fallbackStarted || settled || activeAttemptId !== this.connectionAttemptId) {
+            try { webrtcConn?.close(); } catch (e) {}
+            return;
+          }
+          if (webrtcFallbackTimer) {
+            clearTimeout(webrtcFallbackTimer);
+            webrtcFallbackTimer = null;
+          }
+          this.clientConnection = webrtcConn;
+          this.setupClientLifecycleListeners(webrtcConn!, finishError, activeAttemptId);
+          this.startHeartbeat();
         });
 
-        // 3 second WebRTC timeout -> HTTP relay fallback
-        setTimeout(() => {
-          if (!webRtcOk && this.connectionState() === 'connecting') {
-            console.warn('WebRTC session restore timed out, falling back to HTTP relay...');
-            
-            conn.close();
-
-            const relayConn = new HttpRelayConnection(
-              formattedCode,
-              myId,
-              this.http,
-              { 
-                name: session.playerName, 
-                color: session.playerColor, 
-                avatar: session.playerAvatar || '',
-                originalPlayerId: session.myPlayerId
-              }
-            );
-            
-            this.clientConnection = relayConn;
-            this.startPolling(myId);
-
-            this.setupClientListeners(relayConn as any, formattedCode, () => {
-              resolve(true);
-            }, (err) => {
-              sessionStorage.removeItem('jeopardy_p2p_session');
-              resolve(false);
-            });
-
-            relayConn.send({
-              type: 'JOIN_REQ',
-              senderId: myId,
-              payload: {
-                name: session.playerName,
-                color: session.playerColor,
-                avatar: session.playerAvatar || '',
-                originalPlayerId: session.myPlayerId
-              }
-            });
+        webrtcConn.on('error', () => {
+          if (!webrtcAbandoned && !fallbackStarted && !settled && this.connectionState() === 'connecting') {
+            startHttpRelayFallback('WebRTC connection error');
           }
-        }, 3000);
+        });
+
+        webrtcConn.on('close', () => {
+          if (!webrtcAbandoned && !fallbackStarted && !settled && this.connectionState() === 'connecting') {
+            startHttpRelayFallback('WebRTC closed before open');
+          }
+        });
       });
 
       this.peer.on('error', (err: any) => {
-        // Treat all errors during restoration as non-fatal to allow HTTP relay fallback
-        this.logDebug('Ignoring PeerJS Restore Client Error (treating as non-fatal to allow HTTP relay fallback):', err);
+        if (settled || fallbackStarted || activeAttemptId !== this.connectionAttemptId) return;
+        const isTransient = err.type === 'negotiation-failed' ||
+                            err.type === 'webrtc' ||
+                            err.type === 'connection-closed';
+        if (isTransient) {
+          console.warn('Ignoring transient PeerJS Client Error:', err);
+          return;
+        }
+        // Any signaling / peer-unavailable / network error triggers immediate HTTP Relay fallback
+        startHttpRelayFallback(`PeerJS error: ${err.type || err.message || 'unknown'}`);
       });
+
+      void attemptId;
     });
   }
 
@@ -892,20 +1286,23 @@ export class P2pService {
    * Initialize a new room as Host
    */
   hostRoom(
-    roomCode: string, 
-    hostName: string, 
-    hostColor: string, 
-    hostAvatar: string, 
-    maxPlayers: number, 
-    teamMode: boolean, 
+    roomCode: string,
+    hostName: string,
+    hostColor: string,
+    hostAvatar: string,
+    maxPlayers: number,
+    teamMode: boolean,
     maxPlayersPerTeam: number,
     buzzerTimeout: number,
     deductPointsOnTimeout: boolean,
     autoStartTimer: boolean,
-    selectedQuizzes: { id: string; name: string; icon: string; categoriesCount: number; questionsCount: number; }[]
+    selectedQuizzes: { id: string; name: string; icon: string; categoriesCount: number; questionsCount: number; }[],
+    deductPointsOnWrong: boolean = true
   ): Promise<void> {
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
       this.disconnect();
+      const attemptId = ++this.connectionAttemptId;
+
       this.maxPlayersLimit = maxPlayers;
       this.teamMode.set(teamMode);
       this.maxTeamsLimit.set(maxPlayers);
@@ -915,6 +1312,7 @@ export class P2pService {
         ...this.createInitialGameState(),
         buzzerTimeout,
         deductPointsOnTimeout,
+        deductPointsOnWrong,
         autoStartTimer,
         timerActive: false,
         selectedQuizzes
@@ -925,14 +1323,23 @@ export class P2pService {
       this.connectionState.set('connecting');
       this.errorMessage.set('');
 
+      await this.iceServersReady;
+      if (attemptId !== this.connectionAttemptId) {
+        reject(new Error('Superseded'));
+        return;
+      }
+
       const formattedCode = roomCode.toUpperCase().trim();
       const safeHostColor = this.sanitizeColor(hostColor, '#f1b814');
       const safeHostAvatar = this.sanitizeAvatar(hostAvatar);
-      
+      let settled = false;
+
       // Initialize Peer with the custom room code
       this.peer = new Peer(formattedCode, this.getPeerOptions());
 
       this.peer.on('open', (id) => {
+        if (attemptId !== this.connectionAttemptId) return;
+        settled = true;
         this.isHost.set(true);
         this.roomCode.set(id);
         this.myPlayerId.set(id);
@@ -962,16 +1369,35 @@ export class P2pService {
         resolve();
       });
 
+      this.peer.on('disconnected', () => {
+        if (attemptId !== this.connectionAttemptId || this.isIntentionalDisconnect) return;
+        if (this.peer && !this.peer.destroyed && this.connectionState() === 'connected') {
+          setTimeout(() => {
+            if (this.peer && !this.peer.destroyed && this.peer.disconnected && this.connectionState() === 'connected') {
+              try {
+                this.peer.reconnect();
+              } catch (e) {
+                console.warn('Host peer signaling reconnect failed:', e);
+              }
+            }
+          }, 1000);
+        }
+      });
+
       this.peer.on('error', (err: any) => {
-        const isNonFatal = err.type === 'negotiation-failed' || 
-                            err.type === 'webrtc' || 
+        if (attemptId !== this.connectionAttemptId) return;
+        const isNonFatal = err.type === 'negotiation-failed' ||
+                            err.type === 'webrtc' ||
                             err.type === 'connection-closed' ||
+                            err.type === 'network' ||
+                            err.type === 'socket-error' ||
                             (err.message && (err.message.includes('Negotiation') || err.message.includes('ICE') || err.message.includes('WebRTC')));
-        if (isNonFatal) {
+        if (settled || isNonFatal) {
           console.warn('Ignoring non-fatal PeerJS Host error:', err);
           return;
         }
 
+        settled = true;
         console.error('PeerJS Host Error:', err);
         this.connectionState.set('error');
         if (err.type === 'unavailable-id') {
@@ -988,151 +1414,134 @@ export class P2pService {
    * Connect to an existing room as Client
    */
   joinRoom(roomCode: string, playerName: string, playerColor: string, playerAvatar: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.disconnect();
-      this.wasKicked.set(false);
-      this.hostDisconnected.set(false);
-      this.connectionState.set('connecting');
-      this.errorMessage.set('');
-
-      const formattedCode = roomCode.toUpperCase().trim();
-
-      // Initialize Peer with a random ID
-      this.peer = new Peer(this.getPeerOptions());
-
-      this.peer.on('open', (myId) => {
-        this.myPlayerId.set(myId);
-        
-        // Connect to the Host using the room code
-        const conn = this.peer!.connect(formattedCode, {
-          metadata: { name: playerName, color: playerColor, avatar: playerAvatar },
-          reliable: true
-        });
-
-        let webRtcOk = false;
-        conn.on('open', () => {
-          webRtcOk = true;
-          this.setupClientListeners(conn, formattedCode, resolve, reject);
-        });
-
-        // 1.5 second WebRTC timeout -> HTTP relay fallback (reduced from 3s for faster connection)
-        setTimeout(() => {
-          if (!webRtcOk && this.connectionState() === 'connecting') {
-            console.warn('WebRTC connection to host timed out, falling back to HTTP relay...');
-            
-            conn.close();
-
-            const relayConn = new HttpRelayConnection(
-              formattedCode,
-              myId,
-              this.http,
-              { name: playerName, color: playerColor, avatar: playerAvatar }
-            );
-            
-            this.clientConnection = relayConn;
-            this.startPolling(myId);
-
-            this.setupClientListeners(relayConn as any, formattedCode, resolve, reject);
-
-            relayConn.send({
-              type: 'JOIN_REQ',
-              senderId: myId,
-              payload: {
-                name: playerName,
-                color: playerColor,
-                avatar: playerAvatar
-              }
-            });
-          }
-        }, 1500);
-      });
-
-      this.peer.on('error', (err: any) => {
-        const isNonFatal = err.type === 'negotiation-failed' || 
-                            err.type === 'webrtc' || 
-                            err.type === 'connection-closed' ||
-                            err.type === 'peer-unavailable' ||
-                            (err.message && (err.message.includes('Negotiation') || err.message.includes('ICE') || err.message.includes('WebRTC')));
-        if (this.clientConnection instanceof HttpRelayConnection || isNonFatal) {
-          console.warn('Ignoring non-fatal PeerJS Client Error:', err);
-          return;
-        }
-
-        console.error('PeerJS Client Error:', err);
-        this.connectionState.set('error');
-        this.errorMessage.set('Konnte keine P2P-Sitzung initiieren.');
-        reject(err);
-      });
-    });
+    const formattedCode = roomCode.toUpperCase().trim();
+    return this.connectToHostWithFallback(
+      formattedCode,
+      { name: playerName, color: playerColor, avatar: playerAvatar },
+      false
+    );
   }
 
   /**
    * Disconnect and cleanup all connections
    */
   disconnect() {
-    this.stopHostTimer();
-    this.stopPolling();
-    this.stopHeartbeat();
-    this.stopHostHeartbeatCheck();
-    if (this.broadcastPlayerListTimer) {
-      clearTimeout(this.broadcastPlayerListTimer);
-      this.broadcastPlayerListTimer = null;
-    }
-    if (this.broadcastGameStateTimer) {
-      clearTimeout(this.broadcastGameStateTimer);
-      this.broadcastGameStateTimer = null;
-    }
-    
-    // Client disconnect
-    if (this.clientConnection) {
-      this.clientConnection.close();
-      this.clientConnection = null;
-    }
+    this.connectionAttemptId++;
+    this.isIntentionalDisconnect = true;
+    this.isReconnecting = false;
+    this.lastHostMessageAt = 0;
+    this.selectQuestionSeq++;
 
-    // Host disconnect
-    this.hostConnectionMap.forEach(conn => conn.close());
-    this.hostConnectionMap.clear();
-    this.reconnectingOldIds.clear();
+    try {
+      this.stopHostTimer();
+      this.stopPolling();
+      this.stopHeartbeat();
+      this.stopHostHeartbeatCheck();
+      if (this.broadcastPlayerListTimer) {
+        clearTimeout(this.broadcastPlayerListTimer);
+        this.broadcastPlayerListTimer = null;
+      }
+      if (this.broadcastGameStateTimer) {
+        clearTimeout(this.broadcastGameStateTimer);
+        this.broadcastGameStateTimer = null;
+      }
 
-    if (this.peer) {
-      this.peer.destroy();
-      this.peer = null;
+      sessionStorage.removeItem('jeopardy_p2p_session');
+      sessionStorage.removeItem('jeopardy_host_full_boards');
+
+      // Reset state before closing connections so close handlers never trigger auto-reconnect
+      this.roomCode.set(null);
+      this.isHost.set(false);
+      this.connectionState.set('disconnected');
+      this.players.set([]);
+      this.myPlayerId.set(null);
+      this.myReconnectToken = null;
+      this.teamMode.set(false);
+      this.maxTeamsLimit.set(4);
+      this.maxPlayersPerTeam.set(2);
+      this.chatMessages.set([]);
+      this.gameState.set(this.createInitialGameState());
+      this.hostFullBoards = [];
+      this.playerReconnectTokens.clear();
+      this.mediaCache.clear();
+      this.pendingMediaFetches.clear();
+
+      // Client disconnect
+      if (this.clientConnection) {
+        try {
+          if (this.clientConnection instanceof HttpRelayConnection) {
+            this.clientConnection.close(true);
+          } else {
+            this.clientConnection.close();
+          }
+        } catch (e) {}
+        this.clientConnection = null;
+      }
+
+      // Host disconnect
+      this.hostConnectionMap.forEach(conn => {
+        try {
+          if (conn instanceof HttpRelayConnection) {
+            conn.close(true);
+          } else {
+            conn.close();
+          }
+        } catch (e) {}
+      });
+      this.hostConnectionMap.clear();
+      this.reconnectingOldIds.clear();
+
+      if (this.peer) {
+        try {
+          this.peer.destroy();
+        } catch (e) {}
+        this.peer = null;
+      }
+    } finally {
+      this.isIntentionalDisconnect = false;
     }
-
-    // Reset state cleanly so subsequent lobbies never inherit stale game phase
-    this.roomCode.set(null);
-    this.isHost.set(false);
-    this.connectionState.set('disconnected');
-    this.players.set([]);
-    this.myPlayerId.set(null);
-    this.teamMode.set(false);
-    this.maxTeamsLimit.set(4);
-    this.maxPlayersPerTeam.set(2);
-    this.chatMessages.set([]);
-    this.gameState.set(this.createInitialGameState());
-    this.hostFullBoards = [];
-    sessionStorage.removeItem('jeopardy_host_full_boards');
   }
 
   cleanupForReconnection() {
-    this.stopHostTimer();
-    this.stopPolling();
-    this.stopHeartbeat();
-    this.stopHostHeartbeatCheck();
-    
-    // Client disconnect
-    if (this.clientConnection) {
-      this.clientConnection.close();
-      this.clientConnection = null;
-    }
+    this.isIntentionalDisconnect = true;
+    try {
+      this.stopHostTimer();
+      this.stopPolling();
+      this.stopHeartbeat();
+      this.stopHostHeartbeatCheck();
 
-    // Host disconnect
-    this.hostConnectionMap.forEach(conn => conn.close());
-    this.hostConnectionMap.clear();
+      // Client disconnect
+      if (this.clientConnection) {
+        try {
+          if (this.clientConnection instanceof HttpRelayConnection) {
+            this.clientConnection.close(true);
+          } else {
+            this.clientConnection.close();
+          }
+        } catch (e) {}
+        this.clientConnection = null;
+      }
 
-    if (this.peer) {
-      this.peer.destroy();
-      this.peer = null;
+      // Host disconnect
+      this.hostConnectionMap.forEach(conn => {
+        try {
+          if (conn instanceof HttpRelayConnection) {
+            conn.close(true);
+          } else {
+            conn.close();
+          }
+        } catch (e) {}
+      });
+      this.hostConnectionMap.clear();
+
+      if (this.peer) {
+        try {
+          this.peer.destroy();
+        } catch (e) {}
+        this.peer = null;
+      }
+    } finally {
+      this.isIntentionalDisconnect = false;
     }
   }
 
@@ -1154,18 +1563,21 @@ export class P2pService {
   }
 
   /**
-   * Client Connection Listener: handle connection to Host
+   * Client Connection Listener: handle connection to Host (used for HttpRelayConnection)
    */
   private setupClientListeners(
     conn: DataConnection,
-    targetRoomCode: string,
+    _targetRoomCode: string,
     resolve: () => void,
-    reject: (err: any) => void
+    reject: (err: any) => void,
+    attemptId: number
   ) {
     this.clientConnection = conn;
 
     const setup = () => {
-      this.setupClientMessageListener(conn, resolve, reject);
+      if (attemptId !== this.connectionAttemptId) return;
+      this.setupClientMessageListener(conn, resolve, reject, attemptId);
+      this.setupClientLifecycleListeners(conn, reject, attemptId);
       this.startHeartbeat();
     };
 
@@ -1174,59 +1586,41 @@ export class P2pService {
     } else {
       conn.on('open', setup);
     }
+  }
 
+  private setupClientLifecycleListeners(
+    conn: DataConnection,
+    reject: (err: any) => void,
+    attemptId: number
+  ) {
     conn.on('close', () => {
+      if (this.isIntentionalDisconnect || attemptId !== this.connectionAttemptId || this.clientConnection !== conn) {
+        return;
+      }
       this.stopHeartbeat();
-      // If we never reached 'connected' state, the close was caused by a rejected join (name_taken, lobby_full, etc.)
-      // In that case, do NOT set hostDisconnected — the correct error is already in errorMessage from JOIN_ACK.
-      if (this.connectionState() === 'connecting' || this.errorMessage()) {
+      if (this.wasKicked() || this.errorMessage()) {
         this.disconnect();
         return;
       }
-      const hasSavedSession = sessionStorage.getItem('jeopardy_p2p_session');
-      if (hasSavedSession && !this.wasKicked()) {
-        console.log('Connection closed unexpectedly. Attempting to reconnect...');
-        this.connectionState.set('connecting');
-        
-        const reconnectTimeout = setTimeout(() => {
-          if (this.connectionState() === 'connecting') {
-            console.log('Reconnection failed (host unavailable). Disconnecting.');
-            this.disconnect();
-            this.hostDisconnected.set(true);
-          }
-        }, 3500);
-
-        this.tryRestoreSession().then((success) => {
-          if (!success) {
-            clearTimeout(reconnectTimeout);
-            this.disconnect();
-            this.hostDisconnected.set(true);
-          }
-        });
-      } else {
-        this.disconnect();
-        if (!this.wasKicked()) {
-          this.hostDisconnected.set(true);
-        }
+      if (this.connectionState() === 'connecting') {
+        // Still establishing connection; overall timeout or fallback will handle it
+        return;
       }
+      this.triggerClientReconnect();
     });
 
     conn.on('error', (err) => {
+      if (this.isIntentionalDisconnect || attemptId !== this.connectionAttemptId || this.clientConnection !== conn) {
+        return;
+      }
       this.stopHeartbeat();
       console.error('DataConnection Error:', err);
-      this.connectionState.set('error');
-      this.errorMessage.set('Verbindung zum Spielraum abgebrochen.');
-      reject(err);
-    });
-
-    // Timeout if Host does not respond within 15 seconds
-    setTimeout(() => {
-      if (this.connectionState() === 'connecting') {
-        this.disconnect();
-        this.errorMessage.set('Spielraum antwortet nicht oder existiert nicht.');
-        reject(new Error('Timeout connecting to host'));
+      if (this.connectionState() === 'connected' && sessionStorage.getItem('jeopardy_p2p_session')) {
+        this.triggerClientReconnect();
+      } else if (this.connectionState() === 'connecting') {
+        reject(err);
       }
-    }, 15000);
+    });
   }
 
   /**
@@ -1234,6 +1628,8 @@ export class P2pService {
    */
   private setupMessageListener(conn: DataConnection, playerId: string) {
     conn.on('data', (data: any) => {
+      if (this.hostConnectionMap.get(playerId) !== conn) return;
+
       const msg = data as P2pMessage;
       if (!msg || typeof msg !== 'object') return;
       const payload = msg.payload && typeof msg.payload === 'object' ? msg.payload : {};
@@ -1251,14 +1647,18 @@ export class P2pService {
 
           if (typeof payload.lastPing === 'number' && Number.isFinite(payload.lastPing)) {
             const safePing = Math.max(0, Math.min(9999, Math.round(payload.lastPing)));
-            const updatedPlayers = this.players().map(p => {
-              if (p.id === playerId) {
-                return { ...p, ping: safePing };
-              }
-              return p;
-            });
-            this.players.set(updatedPlayers);
-            this.debouncedBroadcastPlayerList();
+            const existing = this.players().find(p => p.id === playerId);
+            const prevPing = existing?.ping ?? 0;
+            if (Math.abs(prevPing - safePing) >= 5) {
+              const updatedPlayers = this.players().map(p => {
+                if (p.id === playerId) {
+                  return { ...p, ping: safePing };
+                }
+                return p;
+              });
+              this.players.set(updatedPlayers);
+              this.debouncedBroadcastPlayerList();
+            }
           }
         }
         return;
@@ -1287,7 +1687,7 @@ export class P2pService {
     });
 
     conn.on('close', () => {
-      if (this.reconnectingOldIds.has(playerId)) {
+      if (this.isIntentionalDisconnect || this.reconnectingOldIds.has(playerId)) {
         return;
       }
       if (this.hostConnectionMap.get(playerId) !== conn) {
@@ -1313,11 +1713,18 @@ export class P2pService {
   private setupClientMessageListener(
     conn: DataConnection,
     resolve: () => void,
-    reject: (err: any) => void
+    reject: (err: any) => void,
+    attemptId: number,
+    isConnectionActive?: () => boolean
   ) {
     conn.on('data', (data: any) => {
+      if (attemptId !== this.connectionAttemptId) return;
+      if (isConnectionActive && !isConnectionActive()) return;
+      if (this.clientConnection && this.clientConnection !== conn) return;
       const msg = data as P2pMessage;
       if (!msg || typeof msg !== 'object') return;
+
+      this.lastHostMessageAt = Date.now();
 
       if ((msg.type as any) === 'HEARTBEAT' || (msg.type as any) === 'PONG') {
         if (msg.type === 'PONG' && msg.payload && typeof msg.payload.timestamp === 'number') {
@@ -1330,13 +1737,23 @@ export class P2pService {
       switch (msg.type) {
         case 'JOIN_ACK':
           if (msg.payload?.success) {
+            if (typeof msg.payload.assignedPlayerId === 'string' && msg.payload.assignedPlayerId) {
+              this.myPlayerId.set(msg.payload.assignedPlayerId);
+            }
+            if (typeof msg.payload.reconnectToken === 'string' && msg.payload.reconnectToken) {
+              this.myReconnectToken = msg.payload.reconnectToken;
+            }
+            if (Array.isArray(msg.payload.players)) {
+              this.players.set(msg.payload.players as Player[]);
+            }
+            this.clientConnection = conn;
             this.connectionState.set('connected');
             this.roomCode.set(this.clientConnection?.peer || null);
             this.teamMode.set(msg.payload.teamMode || false);
             this.maxTeamsLimit.set(msg.payload.maxTeamsLimit || 4);
             this.maxPlayersPerTeam.set(msg.payload.maxPlayersPerTeam || 2);
             if (msg.payload.gameState) {
-              this.gameState.set(msg.payload.gameState);
+              this.applyClientGameState(msg.payload.gameState);
               if (msg.payload.gameState.phase !== 'LOBBY') {
                 this.router.navigate(['/game']);
               }
@@ -1346,7 +1763,6 @@ export class P2pService {
             }
             resolve();
           } else {
-            this.disconnect();
             if (msg.payload?.reason === 'lobby_full') {
               this.errorMessage.set('Diese Lobby ist leider bereits voll.');
             } else if (msg.payload?.reason === 'name_taken') {
@@ -1356,6 +1772,9 @@ export class P2pService {
             } else {
               this.errorMessage.set('Verbindung von der Lobby abgelehnt.');
             }
+            const errMsg = this.errorMessage();
+            this.disconnect();
+            this.errorMessage.set(errMsg);
             reject(new Error(msg.payload?.reason || 'declined'));
           }
           break;
@@ -1363,15 +1782,27 @@ export class P2pService {
           this.players.set(msg.payload as Player[]);
           break;
         case 'START_GAME':
-          this.gameState.set(msg.payload as GameState);
+          this.applyClientGameState(msg.payload as GameState);
           this.router.navigate(['/game']);
           break;
         case 'GAME_STATE':
-          this.gameState.set(msg.payload as GameState);
+          this.applyClientGameState(msg.payload as GameState);
+          break;
+        case 'TIMER_TICK':
+          if (msg.payload && typeof msg.payload === 'object') {
+            this.gameState.update(s => ({
+              ...s,
+              timerSeconds: msg.payload.timerSeconds !== undefined ? msg.payload.timerSeconds : s.timerSeconds,
+              timerActive: msg.payload.timerActive !== undefined ? msg.payload.timerActive : s.timerActive
+            }));
+          }
+          break;
+        case 'FORCE_RECONNECT':
+          this.triggerClientReconnect();
           break;
         case 'KICK':
-          this.disconnect();
           this.wasKicked.set(true);
+          this.disconnect();
           this.router.navigate(['/']);
           break;
         case 'CHAT_MSG':
@@ -1462,7 +1893,11 @@ export class P2pService {
         if (conn instanceof HttpRelayConnection) {
           httpRelayReceivers.push(conn.peer);
         } else {
-          conn.send(outboundMessage);
+          try {
+            conn.send(outboundMessage);
+          } catch (err) {
+            console.warn(`Failed to send WebRTC message to peer ${conn.peer}:`, err);
+          }
         }
       }
     });
@@ -1492,7 +1927,11 @@ export class P2pService {
         if (conn instanceof HttpRelayConnection) {
           httpRelayReceivers.push(conn.peer);
         } else {
-          conn.send(message);
+          try {
+            conn.send(message);
+          } catch (err) {
+            console.warn(`Failed to send team WebRTC message to peer ${conn.peer}:`, err);
+          }
         }
       }
     });
@@ -1513,7 +1952,11 @@ export class P2pService {
    */
   sendToHost(message: P2pMessage) {
     if (this.isHost() || !this.clientConnection || !this.clientConnection.open) return;
-    this.clientConnection.send(message);
+    try {
+      this.clientConnection.send(message);
+    } catch (err) {
+      console.warn('Failed to send message to host:', err);
+    }
   }
 
   /**
@@ -1535,9 +1978,13 @@ export class P2pService {
     const conn = this.hostConnectionMap.get(playerId);
     this.hostConnectionMap.delete(playerId);
     this.lastSeenMap.delete(playerId);
+    this.playerReconnectTokens.delete(playerId);
+
+    // Handle disconnect/selector advance BEFORE removing the player from players() so teamId is still visible
+    this.handlePlayerDisconnect(playerId, true);
+
     this.players.set(this.players().filter(p => p.id !== playerId));
     this.broadcastPlayerList();
-    this.handlePlayerDisconnect(playerId);
 
     if (conn) {
       try {
@@ -1547,7 +1994,13 @@ export class P2pService {
           payload: {}
         });
         setTimeout(() => {
-          try { conn.close(); } catch (e) {}
+          try {
+            if (conn instanceof HttpRelayConnection) {
+              conn.close(true);
+            } else {
+              conn.close();
+            }
+          } catch (e) {}
         }, 300);
       } catch (e) {
         console.warn('Error sending KICK message or closing connection:', e);
@@ -1592,9 +2045,9 @@ export class P2pService {
   }
 
   startHostTimer() {
-    this.stopHostTimer();
+    this.stopHostTimer(false);
     const current = this.gameState();
-    
+
     // If buzzerTimeout is 0 (disabled), do not start interval/timer
     if (current.buzzerTimeout === 0) {
       const nextState = {
@@ -1622,20 +2075,22 @@ export class P2pService {
     this.timerId = setInterval(() => {
       const state = this.gameState();
       if (state.timerSeconds !== null && state.timerSeconds > 0) {
+        const nextSeconds = state.timerSeconds - 1;
         const updatedState = {
           ...state,
-          timerSeconds: state.timerSeconds - 1,
+          timerSeconds: nextSeconds,
           timerActive: true
         };
         this.gameState.set(updatedState);
 
-        if (updatedState.timerSeconds <= 0) {
+        if (nextSeconds <= 0) {
           this.handleHostTimerTimeout();
         } else {
+          // Broadcast lightweight TIMER_TICK instead of the full GameState every second
           this.broadcast({
-            type: 'GAME_STATE',
+            type: 'TIMER_TICK',
             senderId: this.myPlayerId()!,
-            payload: updatedState
+            payload: { timerSeconds: nextSeconds, timerActive: true }
           });
         }
       } else {
@@ -1651,11 +2106,12 @@ export class P2pService {
     });
   }
 
-  stopHostTimer() {
+  stopHostTimer(resetState: boolean = true) {
     if (this.timerId) {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    if (!resetState) return;
     const current = this.gameState();
     if (current.timerSeconds !== null || current.timerActive) {
       const nextState = {
@@ -1678,7 +2134,8 @@ export class P2pService {
     const playerId = current.buzzedPlayerId;
     if (!playerId || !current.activeQuestion || current.showAnswer) return;
 
-    const shouldDeduct = !current.isInitialTurn || current.deductPointsOnTimeout;
+    const allowDeduction = current.deductPointsOnWrong !== false;
+    const shouldDeduct = allowDeduction && (!current.isInitialTurn || current.deductPointsOnTimeout);
     const value = current.activeQuestion.value;
 
     if (shouldDeduct && value > 0) {
@@ -1871,10 +2328,10 @@ export class P2pService {
     }
   }
 
-  handlePlayerDisconnect(playerId: string) {
+  handlePlayerDisconnect(playerId: string, isKicked: boolean = false) {
     if (!this.isHost()) return;
     const current = this.gameState();
-    
+
     // Remove their votes
     const nextVotes = { ...current.votes };
     let votesChanged = false;
@@ -1891,7 +2348,9 @@ export class P2pService {
     if (this.teamMode()) {
       const player = this.players().find(p => p.id === playerId);
       if (player && player.teamId !== undefined) {
-        const teamPlayers = this.players().filter(p => !p.isHost && !p.isOffline && p.teamId === player.teamId);
+        const teamPlayers = this.players().filter(
+          p => p.id !== playerId && !p.isHost && !p.isOffline && p.teamId === player.teamId
+        );
         if (teamPlayers.length === 0 && current.activeSelectorId === `team-${player.teamId}`) {
           nextSelector = this.getNextSelectorId(current);
           selectorChanged = true;
@@ -1904,11 +2363,33 @@ export class P2pService {
       }
     }
 
-    if (votesChanged || selectorChanged) {
+    let buzzedChanged = false;
+    let nextBuzzedPlayerId = current.buzzedPlayerId;
+    let nextBuzzerLocked = current.buzzerLocked;
+    let nextIsInitialTurn = current.isInitialTurn;
+    let nextTimerSeconds = current.timerSeconds;
+    let nextTimerActive = current.timerActive;
+
+    if (isKicked && current.phase === 'QUESTION' && current.buzzedPlayerId === playerId) {
+      this.stopHostTimer(false);
+      nextBuzzedPlayerId = null;
+      nextBuzzerLocked = false;
+      nextIsInitialTurn = false;
+      nextTimerSeconds = null;
+      nextTimerActive = false;
+      buzzedChanged = true;
+    }
+
+    if (votesChanged || selectorChanged || buzzedChanged) {
       const nextState: GameState = {
         ...current,
         activeSelectorId: nextSelector,
-        votes: nextVotes
+        votes: nextVotes,
+        buzzedPlayerId: nextBuzzedPlayerId,
+        buzzerLocked: nextBuzzerLocked,
+        isInitialTurn: nextIsInitialTurn,
+        timerSeconds: nextTimerSeconds,
+        timerActive: nextTimerActive
       };
       this.gameState.set(nextState);
       this.broadcast({
@@ -2034,6 +2515,7 @@ export class P2pService {
       lastAnswerResult: null,
       buzzerTimeout: current.buzzerTimeout,
       deductPointsOnTimeout: current.deductPointsOnTimeout,
+      deductPointsOnWrong: current.deductPointsOnWrong !== false,
       autoStartTimer: current.autoStartTimer,
       timerActive: false,
       timerSeconds: null,
@@ -2126,9 +2608,10 @@ export class P2pService {
     });
   }
 
-  selectQuestion(categoryIndex: number, questionIndex: number) {
+  async selectQuestion(categoryIndex: number, questionIndex: number) {
     if (!this.isHost()) return;
     const current = this.gameState();
+    const seq = ++this.selectQuestionSeq;
 
     // Find the player representing the active selector
     let initialBuzzedPlayerId: string | null = null;
@@ -2147,7 +2630,7 @@ export class P2pService {
     const currentBoardIndex = current.currentBoardIndex || 0;
     const fullCategory = this.hostFullBoards[currentBoardIndex]?.[categoryIndex];
     const question = fullCategory?.questions?.[questionIndex];
-    
+
     if (!question) {
       console.error('Question not found in hostFullBoards:', { currentBoardIndex, categoryIndex, questionIndex });
       return;
@@ -2170,19 +2653,19 @@ export class P2pService {
     const audioSpeed = question.audioSpeed;
     const audioPitch = question.audioPitch;
 
-    const nextState: GameState = {
+    let nextState: GameState = {
       ...current,
       phase: 'QUESTION',
-      activeQuestion: { 
-        categoryIndex, 
-        questionIndex, 
-        value, 
-        text, 
-        answer, 
-        image, 
-        pixelate, 
-        pixelateStrength, 
-        reducePixelationOnWrong, 
+      activeQuestion: {
+        categoryIndex,
+        questionIndex,
+        value,
+        text,
+        answer,
+        image,
+        pixelate,
+        pixelateStrength,
+        reducePixelationOnWrong,
         reducePixelationAmount,
         zoom,
         rotation,
@@ -2190,7 +2673,9 @@ export class P2pService {
         audioStart,
         audioEnd,
         audioSpeed,
-        audioPitch
+        audioPitch,
+        hasImage: Boolean(image),
+        hasAudio: Boolean(audio)
       },
       buzzedPlayerId: initialBuzzedPlayerId,
       buzzerLocked: true, // Lock the buzzer so others cannot buzz yet
@@ -2204,6 +2689,41 @@ export class P2pService {
       audioPlaying: true
     };
     this.gameState.set(nextState);
+
+    // Upload heavy media once to ephemeral backend cache so WebRTC & HTTP Relay GAME_STATE stays < 5 KB
+    if ((image || audio) && this.roomCode()) {
+      try {
+        const uploadPromise = firstValueFrom(
+          this.http.post<{ mediaId: string }>('/api/p2p/media', {
+            roomCode: this.roomCode(),
+            image,
+            audio
+          })
+        );
+        const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+        const result = await Promise.race([uploadPromise, timeoutPromise]);
+
+        if (seq !== this.selectQuestionSeq || this.gameState().phase !== 'QUESTION') {
+          return;
+        }
+
+        if (result && result.mediaId && nextState.activeQuestion) {
+          nextState = {
+            ...this.gameState(),
+            activeQuestion: {
+              ...nextState.activeQuestion,
+              mediaId: result.mediaId
+            }
+          };
+          this.gameState.set(nextState);
+        }
+      } catch (err) {
+        console.warn('Failed to upload P2P question media, falling back to inline payload:', err);
+        if (seq !== this.selectQuestionSeq || this.gameState().phase !== 'QUESTION') {
+          return;
+        }
+      }
+    }
 
     // Start timer for the initial selector player if auto start is enabled
     if (current.buzzerTimeout > 0 && current.autoStartTimer !== false) {
@@ -2226,14 +2746,18 @@ export class P2pService {
 
     // 1. Update score of target player
     const value = current.activeQuestion.value;
-    const updatedPlayers = this.players().map(p => {
-      if (p.id === playerId) {
-        return { ...p, score: p.score + (correct ? value : -value) };
-      }
-      return p;
-    });
-    this.players.set(updatedPlayers);
-    this.broadcastPlayerList();
+    const allowDeduction = current.deductPointsOnWrong !== false;
+    const scoreDelta = correct ? value : (allowDeduction ? -value : 0);
+    if (scoreDelta !== 0) {
+      const updatedPlayers = this.players().map(p => {
+        if (p.id === playerId) {
+          return { ...p, score: p.score + scoreDelta };
+        }
+        return p;
+      });
+      this.players.set(updatedPlayers);
+      this.broadcastPlayerList();
+    }
 
     // 2. Compute next game state
     const questionKey = `${current.activeQuestion.categoryIndex}-${current.activeQuestion.questionIndex}`;
@@ -2330,7 +2854,6 @@ export class P2pService {
 
     const player = this.players().find(p => p.id === playerId);
     const categoryName = current.categories[current.activeQuestion.categoryIndex]?.name || 'Unbekannt';
-    const scoreDelta = correct ? value : -value;
     const awardEvent: GameEvent = {
       type: 'AWARD',
       timestamp: Date.now(),
@@ -2616,15 +3139,29 @@ export class P2pService {
 
   private startHostHeartbeatCheck() {
     this.stopHostHeartbeatCheck();
+    this.lastHeartbeatCheckTime = Date.now();
     this.hostHeartbeatCheckIntervalId = setInterval(() => {
       const now = Date.now();
+      const elapsedSinceLastCheck = now - this.lastHeartbeatCheckTime;
+      this.lastHeartbeatCheckTime = now;
+
+      // If the Host tab itself was throttled/asleep in background, shift client lastSeen timestamps
+      // so queued heartbeats get processed instead of mass-kicking every player on wakeup.
+      if (elapsedSinceLastCheck > 8000) {
+        const shift = elapsedSinceLastCheck - 4000;
+        this.lastSeenMap.forEach((seen, id) => {
+          this.lastSeenMap.set(id, seen + shift);
+        });
+        return;
+      }
+
       const timedOutIds: string[] = [];
 
       const updatedPlayers = this.players().map(p => {
         if (p.isHost || p.isOffline) return p;
 
         const lastSeen = this.lastSeenMap.get(p.id);
-        if (!lastSeen || now - lastSeen > 9000) {
+        if (!lastSeen || now - lastSeen > 35000) {
           timedOutIds.push(p.id);
           return { ...p, isOffline: true };
         }
@@ -2639,13 +3176,26 @@ export class P2pService {
           this.hostConnectionMap.delete(id);
           this.lastSeenMap.delete(id);
           if (staleConn) {
-            try { staleConn.close(); } catch (e) {}
+            try {
+              if (staleConn instanceof HttpRelayConnection) {
+                if (staleConn.open && this.myPlayerId()) {
+                  staleConn.send({
+                    type: 'FORCE_RECONNECT',
+                    senderId: this.myPlayerId()!,
+                    payload: {}
+                  });
+                }
+                staleConn.close(true);
+              } else {
+                staleConn.close();
+              }
+            } catch (e) {}
           }
           this.handlePlayerDisconnect(id);
         }
         this.broadcastPlayerList();
       }
-    }, 3000);
+    }, 4000);
   }
 
   private stopHostHeartbeatCheck() {

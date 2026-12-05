@@ -83,15 +83,19 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Use a tight default JSON body limit; larger payloads are explicitly allowed only on quiz upload routes
+// Use a tight default JSON body limit; larger payloads are explicitly allowed only on quiz upload and P2P media/relay routes
 const largeJsonParser = express.json({ limit: '50mb' });
+const p2pJsonParser = express.json({ limit: '2mb' });
 const defaultJsonParser = express.json({ limit: '256kb' });
 app.use((req, res, next) => {
   if (
-    (req.method === 'POST' && (req.path === '/api/quizzes' || req.path === '/api/quizzes/sync')) ||
+    (req.method === 'POST' && (req.path === '/api/quizzes' || req.path === '/api/quizzes/sync' || req.path === '/api/p2p/media')) ||
     (req.method === 'PUT' && req.path.startsWith('/api/quizzes/'))
   ) {
     return largeJsonParser(req, res, next);
+  }
+  if (req.method === 'POST' && (req.path === '/api/p2p/send' || req.path === '/api/p2p/send-batch')) {
+    return p2pJsonParser(req, res, next);
   }
   return defaultJsonParser(req, res, next);
 });
@@ -1210,14 +1214,121 @@ app.post('/api/debug/log', (req, res) => {
   res.json({ success: true });
 });
 
-// 11. P2P HTTP Long-Polling Relay
+// 11. P2P Ephemeral Media Cache (prevents multi-MB images/audio from choking WebRTC DataChannels or HTTP Relay)
+const MAX_MEDIA_TOTAL_BYTES = 256 * 1024 * 1024; // 256 MB total cache cap
+const MEDIA_TTL_MS = 45 * 60 * 1000; // 45 minutes
+const mediaStore = new Map(); // mediaId -> { roomCode, image, audio, sizeBytes, createdAt, lastAccessed }
+let mediaTotalBytes = 0;
+
+function evictMediaEntry(mediaId) {
+  const entry = mediaStore.get(mediaId);
+  if (!entry) return;
+  mediaStore.delete(mediaId);
+  mediaTotalBytes = Math.max(0, mediaTotalBytes - entry.sizeBytes);
+}
+
+app.post('/api/p2p/media', p2pLimiter, (req, res) => {
+  const { roomCode, image, audio } = req.body || {};
+  if (typeof roomCode !== 'string' || !/^[A-Z0-9]{4,12}$/i.test(roomCode.trim())) {
+    return res.status(400).json({ error: 'Ungültiger roomCode.' });
+  }
+
+  let safeImage;
+  if (image !== undefined && image !== null && image !== '') {
+    if (typeof image !== 'string' || !ALLOWED_IMAGE_DATA_URL.test(image)) {
+      return res.status(400).json({ error: 'Ungültiges Bildformat.' });
+    }
+    const base64Body = image.split(',')[1] || '';
+    if (base64Body.length * 0.75 > 5 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Bildgröße überschreitet 5 MB.' });
+    }
+    safeImage = image;
+  }
+
+  let safeAudio;
+  if (audio !== undefined && audio !== null && audio !== '') {
+    if (typeof audio !== 'string' || !ALLOWED_AUDIO_DATA_URL.test(audio)) {
+      return res.status(400).json({ error: 'Ungültiges Audioformat.' });
+    }
+    const base64Body = audio.split(',')[1] || '';
+    if (base64Body.length * 0.75 > 10 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Audiodatei überschreitet 10 MB.' });
+    }
+    safeAudio = audio;
+  }
+
+  if (!safeImage && !safeAudio) {
+    return res.status(400).json({ error: 'Keine Mediendaten übergeben.' });
+  }
+
+  const sizeBytes = (safeImage ? safeImage.length : 0) + (safeAudio ? safeAudio.length : 0);
+
+  // Evict oldest entries if cache capacity would be exceeded
+  if (mediaTotalBytes + sizeBytes > MAX_MEDIA_TOTAL_BYTES) {
+    const entriesByAccess = Array.from(mediaStore.entries()).sort((a, b) => a[1].lastAccessed - b[1].lastAccessed);
+    for (const [oldId] of entriesByAccess) {
+      evictMediaEntry(oldId);
+      if (mediaTotalBytes + sizeBytes <= MAX_MEDIA_TOTAL_BYTES) break;
+    }
+  }
+
+  const mediaId = crypto.randomUUID();
+  const now = Date.now();
+  mediaStore.set(mediaId, {
+    roomCode: roomCode.toUpperCase().trim(),
+    image: safeImage,
+    audio: safeAudio,
+    sizeBytes,
+    createdAt: now,
+    lastAccessed: now
+  });
+  mediaTotalBytes += sizeBytes;
+
+  res.json({ mediaId });
+});
+
+app.get('/api/p2p/media/:mediaId', p2pLimiter, (req, res) => {
+  const { mediaId } = req.params;
+  if (typeof mediaId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mediaId)) {
+    return res.status(400).json({ error: 'Ungültige mediaId.' });
+  }
+
+  const entry = mediaStore.get(mediaId);
+  if (!entry) {
+    return res.status(404).json({ error: 'Mediendatei nicht gefunden oder abgelaufen.' });
+  }
+
+  entry.lastAccessed = Date.now();
+  res.setHeader('Cache-Control', 'private, max-age=1800');
+  res.json({
+    image: entry.image,
+    audio: entry.audio
+  });
+});
+
+// 12. P2P HTTP Long-Polling Relay
 const MAX_RELAY_PEERS = 2000;
-const messageQueues = new Map(); // peerId -> queue of messages
+const MAX_RELAY_MESSAGE_BYTES = 1536 * 1024; // 1.5 MB per relay message
+const MAX_QUEUE_BYTES_PER_PEER = 4 * 1024 * 1024; // 4 MB queued buffer cap per peer
+const messageQueues = new Map(); // peerId -> queue of { senderId, message, sizeBytes }
 const pendingPolls = new Map();  // peerId -> array of { res, timer }
 const lastActivity = new Map();  // peerId -> timestamp of last poll/send
 
 function isValidPeerId(id) {
   return typeof id === 'string' && id.length > 0 && id.length <= 128;
+}
+
+function enqueueRelayMessage(receiverId, senderId, message, sizeBytes) {
+  if (!messageQueues.has(receiverId)) {
+    messageQueues.set(receiverId, []);
+  }
+  const queue = messageQueues.get(receiverId);
+  let totalBytes = queue.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
+  while (queue.length >= 100 || (queue.length > 0 && totalBytes + sizeBytes > MAX_QUEUE_BYTES_PER_PEER)) {
+    const dropped = queue.shift();
+    totalBytes -= (dropped?.sizeBytes || 0);
+  }
+  queue.push({ senderId, message, sizeBytes });
 }
 
 function flushPendingPolls(receiverId) {
@@ -1235,15 +1346,16 @@ function flushPendingPolls(receiverId) {
 
   // Only drain queue if at least one live poll response actually receives it
   if (activePolls.length > 0) {
-    const currentQueue = messageQueues.get(receiverId) || [];
+    const rawQueue = messageQueues.get(receiverId) || [];
     messageQueues.set(receiverId, []);
+    const payloadMessages = rawQueue.map(({ senderId, message }) => ({ senderId, message }));
     for (const pollRes of activePolls) {
-      pollRes.json({ messages: currentQueue });
+      pollRes.json({ messages: payloadMessages });
     }
   }
 }
 
-// Periodic cleanup of idle queues and old request logs to prevent memory/disk leaks
+// Periodic cleanup of idle queues, expired P2P media, and old request logs
 setInterval(() => {
   const now = Date.now();
   const maxIdleTime = 5 * 60 * 1000; // 5 minutes of inactivity
@@ -1259,6 +1371,12 @@ setInterval(() => {
       }
       pendingPolls.delete(peerId);
       lastActivity.delete(peerId);
+    }
+  }
+
+  for (const [mediaId, entry] of mediaStore.entries()) {
+    if (now - entry.lastAccessed > MEDIA_TTL_MS) {
+      evictMediaEntry(mediaId);
     }
   }
 
@@ -1282,8 +1400,8 @@ app.post('/api/p2p/send', p2pLimiter, (req, res) => {
   }
 
   const messageStr = typeof message === 'string' ? message : JSON.stringify(message);
-  if (messageStr.length > 50 * 1024) {
-    return res.status(400).json({ error: 'Message size exceeds limit of 50KB' });
+  if (messageStr.length > MAX_RELAY_MESSAGE_BYTES) {
+    return res.status(400).json({ error: 'Message size exceeds limit' });
   }
 
   if (!lastActivity.has(receiverId) && lastActivity.size >= MAX_RELAY_PEERS) {
@@ -1295,16 +1413,7 @@ app.post('/api/p2p/send', p2pLimiter, (req, res) => {
     lastActivity.set(senderId, Date.now());
   }
 
-  if (!messageQueues.has(receiverId)) {
-    messageQueues.set(receiverId, []);
-  }
-
-  const queue = messageQueues.get(receiverId);
-  if (queue.length >= 100) {
-    queue.shift();
-  }
-  queue.push({ senderId, message });
-
+  enqueueRelayMessage(receiverId, senderId, message, messageStr.length);
   flushPendingPolls(receiverId);
   res.json({ success: true });
 });
@@ -1327,8 +1436,8 @@ app.post('/api/p2p/send-batch', p2pLimiter, (req, res) => {
   }
 
   const messageStr = typeof message === 'string' ? message : JSON.stringify(message);
-  if (messageStr.length > 50 * 1024) {
-    return res.status(400).json({ error: 'Message size exceeds limit of 50KB' });
+  if (messageStr.length > MAX_RELAY_MESSAGE_BYTES) {
+    return res.status(400).json({ error: 'Message size exceeds limit' });
   }
 
   for (const receiverId of receiverIds) {
@@ -1336,17 +1445,7 @@ app.post('/api/p2p/send-batch', p2pLimiter, (req, res) => {
     if (!lastActivity.has(receiverId) && lastActivity.size >= MAX_RELAY_PEERS) continue;
 
     lastActivity.set(receiverId, Date.now());
-
-    if (!messageQueues.has(receiverId)) {
-      messageQueues.set(receiverId, []);
-    }
-
-    const queue = messageQueues.get(receiverId);
-    if (queue.length >= 100) {
-      queue.shift();
-    }
-    queue.push({ senderId, message });
-
+    enqueueRelayMessage(receiverId, senderId, message, messageStr.length);
     flushPendingPolls(receiverId);
   }
 
@@ -1366,18 +1465,30 @@ app.get('/api/p2p/poll/:peerId', p2pLimiter, (req, res) => {
     return res.status(503).json({ error: 'Relay capacity reached.' });
   }
 
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+
   lastActivity.set(peerId, Date.now());
 
   const queue = messageQueues.get(peerId) || [];
   if (queue.length > 0) {
     messageQueues.set(peerId, []);
-    return res.json({ messages: queue });
+    return res.json({ messages: queue.map(({ senderId, message }) => ({ senderId, message })) });
   }
 
-  if (!pendingPolls.has(peerId)) {
-    pendingPolls.set(peerId, []);
+  // Close any superseded stale long-poll for this peerId so at most one poll is active
+  if (pendingPolls.has(peerId)) {
+    const oldPolls = pendingPolls.get(peerId);
+    pendingPolls.delete(peerId);
+    for (const oldEntry of oldPolls) {
+      clearTimeout(oldEntry.timer);
+      if (!oldEntry.res.destroyed && !oldEntry.res.headersSent) {
+        oldEntry.res.json({ messages: [] });
+      }
+    }
   }
 
+  pendingPolls.set(peerId, []);
   const entry = { res, timer: null };
 
   const cleanupEntry = () => {
@@ -1401,6 +1512,7 @@ app.get('/api/p2p/poll/:peerId', p2pLimiter, (req, res) => {
   }, 15000);
 
   req.on('close', cleanupEntry);
+  res.on('close', cleanupEntry);
   pendingPolls.get(peerId).push(entry);
 });
 

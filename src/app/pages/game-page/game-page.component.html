@@ -48,6 +48,13 @@
       </div>
     </header>
 
+    @if (p2pService.connectionState() === 'connecting') {
+      <div role="status" aria-live="polite" class="w-full bg-amber-500/15 border-b border-amber-500/35 px-4 py-2 flex items-center justify-center gap-2.5 text-amber-300 text-xs font-bold shrink-0 animate-fade-in">
+        <span class="w-3.5 h-3.5 rounded-full border-2 border-amber-400/30 border-t-amber-300 animate-spin"></span>
+        <span>Verbindung wird wiederhergestellt...</span>
+      </div>
+    }
+
     <!-- Content panels based on Game Phase -->
     <main class="flex-1 p-4 sm:p-6 md:p-8 flex items-center justify-center min-h-0 overflow-y-auto">
       
@@ -455,7 +462,7 @@
                         variant="danger" 
                         [fullWidth]="true" 
                         (click)="onAwardPoints(false)">
-                        Falsch (-{{ activeQ?.value }} $)
+                        Falsch ({{ p2pService.gameState().deductPointsOnWrong === false ? '0' : '-' + activeQ?.value }} $)
                       </app-button>
                     </div>
                   }
