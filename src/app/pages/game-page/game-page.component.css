@@ -317,17 +317,17 @@
 }
 
 .jeopardy-tile-clickable:hover {
-  transform: translateY(-4px) scale(1.015);
-  background: linear-gradient(165deg, rgba(28, 76, 194, 0.58) 0%, rgba(11, 32, 102, 0.82) 100%);
+  background: linear-gradient(165deg, rgba(28, 76, 194, 0.65) 0%, rgba(11, 32, 102, 0.88) 100%);
+  border-color: rgba(241, 184, 20, 0.55);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -3px 0 rgba(0, 0, 0, 0.35),
-    0 14px 26px -8px rgba(10, 114, 239, 0.4),
-    0 0 18px rgba(241, 184, 20, 0.16);
+    0 10px 22px -6px rgba(10, 114, 239, 0.45),
+    0 0 16px rgba(241, 184, 20, 0.22);
 }
 
 .jeopardy-tile-clickable:active {
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.98);
 }
 
 .jeopardy-tile-answered {

@@ -239,10 +239,10 @@ body {
 
 @keyframes shimmerSweep {
   0% {
-    transform: translateX(-120%) skewX(-18deg);
+    transform: translateX(-160%) skewX(-18deg);
   }
   100% {
-    transform: translateX(220%) skewX(-18deg);
+    transform: translateX(280%) skewX(-18deg);
   }
 }
 
@@ -258,7 +258,7 @@ body {
   inset: 0;
   width: 45%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
-  transform: translateX(-140%) skewX(-18deg);
+  transform: translateX(-160%) skewX(-18deg);
   pointer-events: none;
 }
 
