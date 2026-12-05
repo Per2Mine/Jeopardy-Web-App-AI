@@ -25,22 +25,20 @@
 
 /* Glowing cell buttons */
 .cell-glow-filled {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 .cell-glow-filled:hover {
-  transform: translateY(-2px);
   box-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.45), 0 0 18px rgba(10, 114, 239, 0.38) !important;
   border-color: rgba(10, 114, 239, 0.85) !important;
 }
 
 .cell-glow-empty {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 .cell-glow-empty:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
   box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.35) !important;
-  background: rgba(255, 255, 255, 0.04) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
 }
 
 /* Tactile range sliders inside the question editor */

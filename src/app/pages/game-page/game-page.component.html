@@ -7,7 +7,7 @@
   <div class="flex-1 flex flex-col min-h-0 relative z-10 min-w-0">
     
     <!-- Top Header bar -->
-    <header class="h-16 border-b border-white/10 px-4 sm:px-6 flex items-center justify-between bg-jeopardy-dark/65 backdrop-blur-xl shrink-0">
+    <header class="relative z-40 h-16 border-b border-white/10 px-4 sm:px-6 flex items-center justify-between bg-jeopardy-dark/80 backdrop-blur-xl shrink-0">
       <div class="flex items-center gap-3 sm:gap-4 min-w-0">
         @if (p2pService.isHost()) {
           <button 
@@ -116,7 +116,7 @@
 
           <!-- Board Grid Container with Horizontal Scroll Protection for Wide Boards -->
           <div class="relative w-full">
-            <div class="w-full overflow-x-auto pb-2 scrollbar-thin">
+            <div class="w-full overflow-x-auto p-2 pb-3 scrollbar-thin">
               <div 
                 [style.grid-template-columns]="'repeat(' + categories.length + ', minmax(' + (categories.length > 6 ? '135px' : '110px') + ', 1fr))'"
                 class="grid gap-2.5 sm:gap-3 md:gap-4 lg:gap-5 transition-all duration-300"

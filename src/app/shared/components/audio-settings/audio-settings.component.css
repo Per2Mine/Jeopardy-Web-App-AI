@@ -83,8 +83,14 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
 }
 
+:host {
+  position: relative;
+  z-index: 60;
+}
+
 /* Custom Dropdown Animation */
 .audio-settings-popover {
+  background-color: #060d24;
   animation: popover-entry 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   transform-origin: top right;
 }
