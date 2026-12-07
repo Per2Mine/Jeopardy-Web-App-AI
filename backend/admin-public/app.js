@@ -312,8 +312,16 @@ function renderDashboardStats() {
   // Numbers
   document.getElementById('stat-users').textContent = stats.totals.users;
   document.getElementById('stat-quizzes').textContent = stats.totals.quizzes;
+  const wlpQuizzes = stats.totals.wlpQuizzes || 0;
+  const jeopardyQuizzes = Math.max(0, (stats.totals.quizzes || 0) - wlpQuizzes);
+  const quizBreakdownEl = document.getElementById('stat-quizzes-breakdown');
+  if (quizBreakdownEl) quizBreakdownEl.textContent = `Jeopardy: ${jeopardyQuizzes} • Preis: ${wlpQuizzes}`;
   document.getElementById('stat-public').textContent = stats.totals.publicQuizzes;
   document.getElementById('stat-lobbies').textContent = stats.totals.lobbies;
+  const wlpLobbies = stats.totals.wlpLobbies || 0;
+  const jeopardyLobbies = Math.max(0, (stats.totals.lobbies || 0) - wlpLobbies);
+  const lobbyBreakdownEl = document.getElementById('stat-lobbies-breakdown');
+  if (lobbyBreakdownEl) lobbyBreakdownEl.textContent = `Jeopardy: ${jeopardyLobbies} • Preis: ${wlpLobbies}`;
   document.getElementById('stat-requests').textContent = stats.totals.requests;
   
   // DB Size
@@ -601,11 +609,16 @@ function renderQuizzesTable(filteredList = quizzes) {
   if (!tbody) return;
 
   if (filteredList.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="text-center">Keine Quizzes gefunden.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center">Keine Quizzes gefunden.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filteredList.map(quiz => {
+    const isWlp = quiz.gameMode === 'was_letzte_preis';
+    const modeBadge = isWlp
+      ? '<span class="badge badge-success" style="background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);">🏷️ Was letzte Preis?</span>'
+      : '<span class="badge badge-info">⚡ Jeopardy!</span>';
+
     const publicBadge = quiz.isPublic
       ? '<span class="badge badge-success">Öffentlich</span>'
       : '<span class="badge badge-danger">Privat</span>';
@@ -620,11 +633,12 @@ function renderQuizzesTable(filteredList = quizzes) {
           <span style="margin-right: 8px; font-size: 1.15rem;">${escapeHtml(quiz.icon)}</span>
           <span class="font-weight-medium">${escapeHtml(quiz.name)}</span>
         </td>
+        <td>${modeBadge}</td>
         <td>
           <div class="text-monospace" style="font-size: 0.8rem;">${escapeHtml(quiz.creatorEmail)}</div>
           <div class="text-muted" style="font-size: 0.75rem;">@${escapeHtml(quiz.creatorName)}</div>
         </td>
-        <td>${quiz.categoriesCount}</td>
+        <td>${isWlp ? '-' : quiz.categoriesCount}</td>
         <td>${quiz.questionsCount}</td>
         <td>${completeBadge}</td>
         <td>${publicBadge}</td>
@@ -720,8 +734,13 @@ function sortUsers(column) {
 function filterQuizzes() {
   const query = document.getElementById('quizSearch').value.toLowerCase().trim();
   const filterVal = document.getElementById('quizFilter').value;
+  const modeVal = document.getElementById('quizModeFilter')?.value || 'all';
 
   let filtered = quizzes;
+
+  if (modeVal !== 'all') {
+    filtered = filtered.filter(q => (q.gameMode || 'jeopardy') === modeVal);
+  }
 
   if (query) {
     filtered = filtered.filter(q => 
@@ -828,7 +847,25 @@ function showQuizDetail(id) {
   
   let html = '';
   if (!quiz.categories || quiz.categories.length === 0) {
-    html = '<p class="text-center text-muted">Dieses Quiz enthält keine Kategorien.</p>';
+    html = '<p class="text-center text-muted">Dieses Quiz enthält keine Inhalte.</p>';
+  } else if (quiz.gameMode === 'was_letzte_preis') {
+    const items = quiz.categories[0]?.questions || [];
+    const fmtEur = (val) => Number(val || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+    html = `
+      <div class="cat-preview-box">
+        <h4>🏷️ Produkte (${items.length})</h4>
+        <div class="questions-preview-list">
+          ${items.length > 0 ? items.map((item, idx) => `
+            <div class="q-item">
+              <div class="q-label">Produkt ${idx + 1}: ${escapeHtml(item.text || 'Unbenannt')} — <strong>${escapeHtml(fmtEur(item.value))}</strong>${item.isNegotiable ? ' (VB)' : ''}</div>
+              ${item.description ? `<div class="q-answer">${escapeHtml(item.description)}</div>` : ''}
+              ${item.answer ? `<div class="q-answer" style="opacity: 0.75;">Info: ${escapeHtml(item.answer)}</div>` : ''}
+              ${item.image ? '<div class="media-badges"><span class="badge badge-info"><i data-lucide="image" class="btn-icon-sz"></i> Produktbild</span></div>' : ''}
+            </div>
+          `).join('') : '<p class="text-muted">Keine Produkte eingetragen.</p>'}
+        </div>
+      </div>
+    `;
   } else {
     html = quiz.categories.map(cat => {
       const questionsHtml = cat.questions && cat.questions.length > 0

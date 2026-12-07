@@ -34,7 +34,7 @@
 
       <!-- Master Volume Slider Section -->
       <div class="flex flex-col gap-2">
-        <div class="flex items-center justify-between text-[11px] font-bold text-white/75 uppercase tracking-wide font-sans">
+        <div class="flex items-center justify-between text-[0.6875rem] font-bold text-white/75 uppercase tracking-wide font-sans">
           <span>Gesamtlautstärke</span>
           <span class="text-jeopardy-gold font-extrabold">{{ muted() ? 'Stumm' : (volume() * 100 | number:'1.0-0') + '%' }}</span>
         </div>
@@ -76,14 +76,14 @@
 
       <!-- Voice (Text-to-Speech) Settings Section -->
       <div class="flex flex-col gap-2">
-        <span class="text-[11px] font-bold text-white/75 uppercase tracking-wide font-sans">Sprach-Optionen</span>
+        <span class="text-[0.6875rem] font-bold text-white/75 uppercase tracking-wide font-sans">Sprach-Optionen</span>
         
         <div class="flex flex-col gap-3 bg-white/[0.06] border border-white/12 rounded-xl p-3">
           <!-- Toggle Row -->
           <div class="flex items-center justify-between gap-3">
             <div class="flex flex-col">
               <span class="text-xs font-bold text-white font-sans">Fragen vorlesen</span>
-              <span class="text-[9px] text-white/60 leading-normal font-sans">Liest Frage-Texte im Spiel laut vor</span>
+              <span class="text-[0.5625rem] text-white/60 leading-normal font-sans">Liest Frage-Texte im Spiel laut vor</span>
             </div>
             
             <!-- Custom Toggle Switch -->
@@ -103,7 +103,7 @@
           <!-- TTS Status / Test Button (Shown only when TTS is active) -->
           @if (ttsEnabled()) {
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-              <div class="flex items-center gap-1.5 text-[9px] text-emerald-400 font-bold font-sans">
+              <div class="flex items-center gap-1.5 text-[0.5625rem] text-emerald-400 font-bold font-sans">
                 <span class="flex h-1.5 w-1.5 relative">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400"></span>
@@ -114,7 +114,7 @@
               <!-- Voice Test Trigger -->
               <button 
                 (click)="testVoice($event)"
-                class="flex items-center gap-1 text-[9px] bg-jeopardy-gold/20 hover:bg-jeopardy-gold/30 text-jeopardy-gold border border-jeopardy-gold/40 rounded-lg px-2.5 py-1.5 font-bold uppercase tracking-wider transition-colors duration-200 cursor-pointer outline-none">
+                class="flex items-center gap-1 text-[0.5625rem] bg-jeopardy-gold/20 hover:bg-jeopardy-gold/30 text-jeopardy-gold border border-jeopardy-gold/40 rounded-lg px-2.5 py-1.5 font-bold uppercase tracking-wider transition-colors duration-200 cursor-pointer outline-none">
                 <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"></path>
                 </svg>
@@ -127,19 +127,19 @@
 
       <!-- Hotkeys Settings Section -->
       <div class="flex flex-col gap-2 border-t border-white/15 pt-2.5">
-        <span class="text-[11px] font-bold text-white/75 uppercase tracking-wide font-sans">Tastatur-Hotkeys</span>
+        <span class="text-[0.6875rem] font-bold text-white/75 uppercase tracking-wide font-sans">Tastatur-Hotkeys</span>
         
         <div class="flex flex-col gap-2.5 bg-white/[0.06] border border-white/12 rounded-xl p-3">
           <!-- Player Buzzer Key Configuration -->
           <div class="flex items-center justify-between gap-3">
             <div class="flex flex-col">
               <span class="text-xs font-bold text-white font-sans">Buzzer-Taste</span>
-              <span class="text-[9px] text-white/60 leading-normal font-sans">Eigene Taste zum Buzzern</span>
+              <span class="text-[0.5625rem] text-white/60 leading-normal font-sans">Eigene Taste zum Buzzern</span>
             </div>
             
             <button 
               (click)="startRebinding($event)"
-              [class]="'text-[10px] border px-2.5 py-1.5 rounded-lg font-bold transition-colors duration-200 cursor-pointer outline-none ' + 
+              [class]="'text-[0.625rem] border px-2.5 py-1.5 rounded-lg font-bold transition-colors duration-200 cursor-pointer outline-none ' + 
                        (isRebinding() ? 'bg-jeopardy-gold/25 border-jeopardy-gold text-jeopardy-gold animate-pulse' : 'bg-white/10 border-white/20 hover:bg-white/20 text-white')"
               [title]="isRebinding() ? 'Drücke eine Taste auf deiner Tastatur...' : 'Klicken zum Ändern'">
               {{ isRebinding() ? 'Taste drücken...' : audioService.getHumanReadableKey(buzzerKey()) }}

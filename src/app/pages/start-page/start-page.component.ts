@@ -7,7 +7,7 @@ import { ToggleComponent } from '../../shared/components/toggle/toggle.component
 import { LogoComponent } from '../../shared/components/logo/logo.component';
 import { P2pService, Player } from '../../core/services/p2p.service';
 import { AuthService } from '../../core/services/auth.service';
-import { QuizService } from '../../core/services/quiz.service';
+import { QuizService, GameMode } from '../../core/services/quiz.service';
 import { AvatarComponent } from '../../shared/components/avatar/avatar.component';
 import { AudioSettingsComponent } from '../../shared/components/audio-settings/audio-settings.component';
 
@@ -34,6 +34,15 @@ export class StartPageComponent implements OnDestroy {
 
   // Tab control: 'join' or 'host'
   activeTab = signal<'join' | 'host'>('join');
+
+  // Selected Game Mode at the start ('jeopardy' | 'was_letzte_preis')
+  selectedGameMode = signal<GameMode>('jeopardy');
+  priceOverbidRule = signal(true); // "Nicht überbieten" rule (default ON)
+  priceStyle = signal<'guess' | 'auction'>('guess'); // "Was letzte Preis?": Schätzen vs. Auktion mit Startbudget
+  auctionBudget = signal('1100');
+  auctionStep = signal('10');
+  readonly auctionBudgetOptions = ['500', '800', '1000', '1100', '1200', '1500', '2000'];
+  readonly auctionStepOptions = ['1', '5', '10', '25', '50', '100'];
 
   // Lobby Quiz Change Control
   showChangeQuizSection = signal(false);
@@ -166,6 +175,14 @@ export class StartPageComponent implements OnDestroy {
         this.avatarMouth.set(parseInt(match[3], 10));
         this.avatarAccessory.set(parseInt(match[4], 10));
       }
+    } else if (!savedColor) {
+      // First visit: start with a random (but nice-looking) character so lobbies aren't full of identical cats
+      const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+      this.avatarBase.set(Math.floor(Math.random() * 8));
+      this.avatarEyes.set(pick([0, 1, 2, 3, 5, 6, 8, 9]));
+      this.avatarMouth.set(pick([0, 1, 3, 4, 5, 6, 9]));
+      this.avatarAccessory.set(Math.random() < 0.4 ? 0 : 1 + Math.floor(Math.random() * 7));
+      this.selectedColor.set(pick(this.avatarColors).hex);
     }
 
     effect(() => {
@@ -292,6 +309,13 @@ export class StartPageComponent implements OnDestroy {
     return this.quizService.getTemplates(email);
   });
 
+  filteredQuizTemplates = computed(() => {
+    const mode = this.p2pService.connectionState() === 'connected'
+      ? (this.p2pService.gameState().gameMode || 'jeopardy')
+      : this.selectedGameMode();
+    return this.quizTemplates().filter(t => (t.gameMode || 'jeopardy') === mode);
+  });
+
   triggerQuizDelete(id: string, name: string, event: Event) {
     event.stopPropagation();
     this.confirmModalType.set('quiz');
@@ -350,6 +374,22 @@ export class StartPageComponent implements OnDestroy {
   selectTab(tab: 'join' | 'host') {
     this.activeTab.set(tab);
     this.joinError.set('');
+  }
+
+  selectGameMode(mode: GameMode) {
+    if (this.selectedGameMode() === mode) return;
+    this.selectedGameMode.set(mode);
+    this.selectedTemplates.set([]);
+    this.incompleteQuizWarning.set(null);
+    this.showTemplateWarning.set(false);
+    this.joinError.set('');
+    if (mode === 'was_letzte_preis') {
+      this.teamMode.set(false);
+      this.maxPlayers.set('8');
+      this.buzzerTimeout.set('30');
+    } else {
+      this.buzzerTimeout.set('20');
+    }
   }
 
   selectColor(color: string) {
@@ -437,6 +477,7 @@ export class StartPageComponent implements OnDestroy {
           id: id,
           name: tmpl?.name || 'Unbekanntes Quiz',
           icon: tmpl?.icon || '❓',
+          gameMode: tmpl?.gameMode || this.p2pService.gameState().gameMode || this.selectedGameMode(),
           categoriesCount: tmpl?.categories.length || 0,
           questionsCount: tmpl ? tmpl.categories.reduce((acc, cat) => acc + cat.questions.length, 0) : 0
         };
@@ -525,6 +566,11 @@ export class StartPageComponent implements OnDestroy {
 
   getHostPlayer(): Player | null {
     return this.p2pService.players().find(p => p.isHost) || null;
+  }
+
+  onCancelConnecting() {
+    this.p2pService.disconnect();
+    this.joinError.set('');
   }
 
   async onJoinSubmit() {
@@ -617,6 +663,7 @@ export class StartPageComponent implements OnDestroy {
           id: id,
           name: tmpl?.name || 'Unbekanntes Quiz',
           icon: tmpl?.icon || '❓',
+          gameMode: tmpl?.gameMode || this.selectedGameMode(),
           categoriesCount: tmpl?.categories.length || 0,
           questionsCount: tmpl ? tmpl.categories.reduce((acc, cat) => acc + cat.questions.length, 0) : 0
         };
@@ -628,13 +675,18 @@ export class StartPageComponent implements OnDestroy {
         this.selectedColor(),
         this.selectedAvatar(),
         parseInt(this.maxPlayers()),
-        this.teamMode(),
+        this.selectedGameMode() === 'was_letzte_preis' ? false : this.teamMode(),
         parseInt(this.teamSize()),
         parseInt(this.buzzerTimeout()),
         this.deductPointsOnTimeout(),
         this.autoStartTimer(),
         initialQuizzes,
-        this.deductPointsOnWrong()
+        this.deductPointsOnWrong(),
+        this.selectedGameMode(),
+        this.priceOverbidRule(),
+        this.priceStyle(),
+        parseInt(this.auctionBudget()),
+        parseInt(this.auctionStep())
       );
     } catch (err: any) {
       this.joinError.set(this.p2pService.errorMessage() || 'Raumerstellung fehlgeschlagen.');
@@ -792,7 +844,7 @@ export class StartPageComponent implements OnDestroy {
       }, 5000);
       return;
     }
-    this.router.navigate(['/create-quiz']);
+    this.router.navigate(['/create-quiz'], { queryParams: { mode: this.selectedGameMode() } });
   }
 
   openCommunityPool() {
@@ -810,7 +862,10 @@ export class StartPageComponent implements OnDestroy {
   loadCommunityQuizzes() {
     const seq = ++this.communityReqSeq;
     this.communityLoading.set(true);
-    this.quizService.getCommunityQuizzes(this.communityPage(), 9, this.communitySearch(), this.communityFavoritesOnly()).subscribe({
+    const activeMode: GameMode = this.p2pService.connectionState() === 'connected'
+      ? (this.p2pService.gameState().gameMode || 'jeopardy')
+      : this.selectedGameMode();
+    this.quizService.getCommunityQuizzes(this.communityPage(), 9, this.communitySearch(), this.communityFavoritesOnly(), activeMode).subscribe({
       next: (res) => {
         if (seq !== this.communityReqSeq) return;
         this.communityQuizzes.set(res.quizzes);
@@ -851,6 +906,7 @@ export class StartPageComponent implements OnDestroy {
                 id: tid,
                 name: tmpl?.name || 'Unbekanntes Quiz',
                 icon: tmpl?.icon || '❓',
+                gameMode: tmpl?.gameMode || this.p2pService.gameState().gameMode || this.selectedGameMode(),
                 categoriesCount: tmpl?.categories.length || 0,
                 questionsCount: tmpl ? tmpl.categories.reduce((acc, cat) => acc + cat.questions.length, 0) : 0
               };
@@ -924,6 +980,7 @@ export class StartPageComponent implements OnDestroy {
                 id: tid,
                 name: tmpl?.name || 'Unbekanntes Quiz',
                 icon: tmpl?.icon || '❓',
+                gameMode: tmpl?.gameMode || this.p2pService.gameState().gameMode || this.selectedGameMode(),
                 categoriesCount: tmpl?.categories.length || 0,
                 questionsCount: tmpl ? tmpl.categories.reduce((acc, cat) => acc + cat.questions.length, 0) : 0
               };

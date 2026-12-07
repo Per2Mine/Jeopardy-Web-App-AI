@@ -1,7 +1,101 @@
-import { Component, input, computed } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 let nextAvatarUid = 0;
+
+/**
+ * Shared pointer tracker: one listener + one rAF loop for ALL avatars.
+ * Each avatar gets smoothed (lerped) --look-x / --look-y CSS variables in the range -1..1,
+ * which the stylesheet turns into GPU-composited parallax (eyes move most, mouth less).
+ */
+interface LookTarget { el: HTMLElement; x: number; y: number; }
+
+class AvatarLookTracker {
+  private targets = new Set<LookTarget>();
+  private px = 0;
+  private py = 0;
+  private hasPointer = false;
+  private raf = 0;
+  private attached = false;
+
+  register(el: HTMLElement): () => void {
+    const t: LookTarget = { el, x: 0, y: 0 };
+    this.targets.add(t);
+    this.attach();
+    this.kick();
+    return () => {
+      this.targets.delete(t);
+      el.style.removeProperty('--look-x');
+      el.style.removeProperty('--look-y');
+      if (!this.targets.size) this.detach();
+    };
+  }
+
+  private onMove = (e: PointerEvent) => {
+    this.px = e.clientX;
+    this.py = e.clientY;
+    this.hasPointer = true;
+    this.kick();
+  };
+
+  private onLeave = () => {
+    this.hasPointer = false;
+    this.kick();
+  };
+
+  private attach() {
+    if (this.attached || typeof window === 'undefined') return;
+    window.addEventListener('pointermove', this.onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', this.onLeave);
+    this.attached = true;
+  }
+
+  private detach() {
+    if (!this.attached) return;
+    window.removeEventListener('pointermove', this.onMove);
+    document.documentElement.removeEventListener('pointerleave', this.onLeave);
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.attached = false;
+  }
+
+  private kick() {
+    if (!this.raf && this.targets.size) this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private tick = () => {
+    this.raf = 0;
+    let moving = false;
+    for (const t of this.targets) {
+      let gx = 0;
+      let gy = 0;
+      if (this.hasPointer) {
+        const r = t.el.getBoundingClientRect();
+        const dx = this.px - (r.left + r.width / 2);
+        const dy = this.py - (r.top + r.height / 2);
+        const dist = Math.hypot(dx, dy) || 1;
+        // Soft saturation: far pointers => full deflection, near pointers => proportional
+        const strength = Math.min(1, dist / 220);
+        gx = (dx / dist) * strength;
+        gy = (dy / dist) * strength;
+      }
+      // Critically-damped-ish exponential smoothing for a natural, non-jittery follow
+      t.x += (gx - t.x) * 0.14;
+      t.y += (gy - t.y) * 0.14;
+      if (Math.abs(gx - t.x) < 0.002 && Math.abs(gy - t.y) < 0.002) {
+        t.x = gx;
+        t.y = gy;
+      } else {
+        moving = true;
+      }
+      t.el.style.setProperty('--look-x', t.x.toFixed(3));
+      t.el.style.setProperty('--look-y', t.y.toFixed(3));
+    }
+    if (moving) this.raf = requestAnimationFrame(this.tick);
+  };
+}
+
+const lookTracker = new AvatarLookTracker();
 
 @Component({
   selector: 'app-avatar',
@@ -20,6 +114,21 @@ export class AvatarComponent {
 
   // Unique SVG defs prefix per component instance to avoid gradient ID collisions
   readonly uid = `av3d_${++nextAvatarUid}`;
+
+  // Random phase so a row of avatars never breathes / blinks in lockstep
+  readonly phase = `${(-Math.random() * 6).toFixed(2)}s`;
+
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    // Eye / face tracking only for avatars big enough to notice it
+    effect((onCleanup) => {
+      if (!this.shouldAnimate() || this.pixelSize() < 32 || !this.parsedAvatar()) return;
+      if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const stop = lookTracker.register(this.host.nativeElement);
+      onCleanup(stop);
+    });
+  }
 
   // Compute pixel size
   pixelSize = computed(() => {

@@ -13,7 +13,7 @@
       @if (maxLength(); as max) {
         @if (showCounter()) {
           @let ratio = max > 0 ? Math.min(1, value().length / max) : 0;
-          <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold text-white/40">
+          <div class="flex items-center gap-1.5 text-[0.625rem] font-mono font-bold text-white/40">
             <span>{{ Math.max(0, max - value().length) }}</span>
             <svg class="w-3.5 h-3.5 transform -rotate-90" viewBox="0 0 20 20" aria-hidden="true">
               <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" class="text-white/10" stroke-width="2.5"/>

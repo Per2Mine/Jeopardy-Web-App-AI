@@ -128,6 +128,7 @@
             <div class="stat-details">
               <h3>Quizzes insgesamt</h3>
               <p class="stat-number" id="stat-quizzes">-</p>
+              <small id="stat-quizzes-breakdown" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
             </div>
           </div>
           <div class="stat-card">
@@ -146,6 +147,7 @@
             <div class="stat-details">
               <h3>Erstellte Lobbys</h3>
               <p class="stat-number" id="stat-lobbies">-</p>
+              <small id="stat-lobbies-breakdown" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
             </div>
           </div>
           <div class="stat-card">
@@ -255,15 +257,25 @@
               <i data-lucide="search"></i>
               <input type="text" id="quizSearch" placeholder="Quiz-Name oder Ersteller-E-Mail suchen..." oninput="filterQuizzes()">
             </div>
-            <div class="filter-group">
-              <label for="quizFilter">Sichtbarkeit:</label>
-              <select id="quizFilter" onchange="filterQuizzes()">
-                <option value="all">Alle Quizzes</option>
-                <option value="public">Nur Öffentlich</option>
-                <option value="private">Nur Privat</option>
-                <option value="complete">Vollständig spielbar</option>
-                <option value="incomplete">Entwurf (Unvollständig)</option>
-              </select>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+              <div class="filter-group">
+                <label for="quizModeFilter">Modus:</label>
+                <select id="quizModeFilter" onchange="filterQuizzes()">
+                  <option value="all">Alle Modi</option>
+                  <option value="jeopardy">Jeopardy!</option>
+                  <option value="was_letzte_preis">Was letzte Preis?</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label for="quizFilter">Sichtbarkeit:</label>
+                <select id="quizFilter" onchange="filterQuizzes()">
+                  <option value="all">Alle Quizzes</option>
+                  <option value="public">Nur Öffentlich</option>
+                  <option value="private">Nur Privat</option>
+                  <option value="complete">Vollständig spielbar</option>
+                  <option value="incomplete">Entwurf (Unvollständig)</option>
+                </select>
+              </div>
             </div>
           </div>
           <div class="card-body">
@@ -272,9 +284,10 @@
                 <thead>
                   <tr>
                     <th>Name</th>
+                    <th>Spielmodus</th>
                     <th>Ersteller</th>
-                    <th>Kategorien</th>
-                    <th>Fragen</th>
+                    <th>Kategorien / Runden</th>
+                    <th>Fragen / Produkte</th>
                     <th>Status</th>
                     <th>Sichtbarkeit</th>
                     <th>Erstellt am</th>
@@ -282,7 +295,7 @@
                   </tr>
                 </thead>
                 <tbody id="quizzes-table-body">
-                  <tr><td colspan="8" class="text-center">Lade Quizzes...</td></tr>
+                  <tr><td colspan="9" class="text-center">Lade Quizzes...</td></tr>
                 </tbody>
               </table>
             </div>

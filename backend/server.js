@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const dns = require('dns').promises;
 const rateLimit = require('express-rate-limit');
 const { getDatabase } = require('./database');
+const productSearch = require('./productSearch');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -62,6 +63,14 @@ const quizLimiter = rateLimit.rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Zu viele Quiz-Aktionen. Bitte warte eine Minute.' }
+});
+
+const productLimiter = rateLimit.rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Zu viele Produktsuchen. Bitte kurz warten.' }
 });
 
 const ttsLimiter = rateLimit.rateLimit({
@@ -254,13 +263,17 @@ app.use((req, res, next) => {
 // Lobby creation logging endpoint
 app.post('/api/lobby/create', async (req, res) => {
   try {
-    const { roomCode } = req.body || {};
+    const { roomCode, gameMode } = req.body || {};
     if (typeof roomCode !== 'string' || !/^[A-Z0-9]{4,12}$/i.test(roomCode.trim())) {
       return res.status(400).json({ error: 'Ungültiger roomCode.' });
     }
+    const safeMode = gameMode === 'was_letzte_preis' ? 'was_letzte_preis' : 'jeopardy';
 
     if (db) {
-      await db.run('INSERT INTO lobby_creations (room_code) VALUES (?)', [roomCode.toUpperCase().trim()]);
+      await db.run(
+        'INSERT INTO lobby_creations (room_code, game_mode) VALUES (?, ?)',
+        [roomCode.toUpperCase().trim(), safeMode]
+      );
     }
     res.json({ success: true });
   } catch (err) {
@@ -575,6 +588,27 @@ app.delete('/api/auth/account', authenticateToken, async (req, res) => {
   }
 });
 
+// Product autocomplete for the "Was letzte Preis?" editor (eBay Browse API, demo data in dev without keys)
+app.get('/api/products/search', productLimiter, authenticateToken, async (req, res) => {
+  try {
+    const result = await productSearch.searchProducts(req.query.q, 8);
+    res.json(result);
+  } catch (err) {
+    console.error('Product search error:', err.message);
+    res.status(502).json({ error: 'Die Produktsuche ist gerade nicht erreichbar. Du kannst die Felder auch manuell ausfüllen.' });
+  }
+});
+
+app.get('/api/products/image', productLimiter, authenticateToken, async (req, res) => {
+  try {
+    const dataUrl = await productSearch.fetchProductImageAsDataUrl(req.query.url);
+    res.json({ dataUrl });
+  } catch (err) {
+    const status = err.message === 'host_not_allowed' || err.message === 'invalid_url' ? 400 : 502;
+    res.status(status).json({ error: 'Das Produktbild konnte nicht geladen werden.' });
+  }
+});
+
 // 5. Get Custom Quizzes
 app.get('/api/quizzes', authenticateToken, async (req, res) => {
   try {
@@ -590,6 +624,7 @@ app.get('/api/quizzes', authenticateToken, async (req, res) => {
         id: row.id,
         name: row.name,
         icon: row.icon || '📝',
+        gameMode: row.game_mode || 'jeopardy',
         userEmail: row.user_email,
         categories,
         isComplete: row.is_complete === 1,
@@ -605,19 +640,34 @@ app.get('/api/quizzes', authenticateToken, async (req, res) => {
 
 const ALLOWED_IMAGE_DATA_URL = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 const ALLOWED_AUDIO_DATA_URL = /^data:audio\/(mp3|mpeg);base64,/i;
+const VALID_GAME_MODES = new Set(['jeopardy', 'was_letzte_preis']);
 
-function sanitizeQuizCategories(categories) {
+function normalizeGameMode(mode) {
+  return mode === 'was_letzte_preis' ? 'was_letzte_preis' : 'jeopardy';
+}
+
+function sanitizeQuizCategories(categories, gameMode = 'jeopardy') {
+  const mode = normalizeGameMode(gameMode);
   return categories.map(cat => ({
-    name: typeof cat.name === 'string' ? cat.name.trim() : '',
+    name: typeof cat.name === 'string' ? cat.name.trim() : (mode === 'was_letzte_preis' ? 'Produkte' : ''),
     questions: Array.isArray(cat.questions)
       ? cat.questions.map((q, idx) => {
+          const isPriceMode = mode === 'was_letzte_preis';
           const clean = {
             text: typeof q.text === 'string' ? q.text.trim() : '',
             answer: typeof q.answer === 'string' ? q.answer.trim() : '',
-            value: typeof q.value === 'number' && Number.isFinite(q.value) && q.value >= 0 && q.value <= 100000
-              ? Math.round(q.value)
-              : (idx + 1) * 100
+            value: typeof q.value === 'number' && Number.isFinite(q.value) && q.value >= 0 && q.value <= 10000000
+              ? (isPriceMode ? Math.round(q.value * 100) / 100 : Math.round(q.value))
+              : (isPriceMode ? 0 : (idx + 1) * 100)
           };
+          if (isPriceMode) {
+            if (typeof q.description === 'string' && q.description.trim()) clean.description = q.description.trim().slice(0, 400);
+            if (typeof q.platform === 'string' && q.platform.trim()) clean.platform = q.platform.trim().slice(0, 40);
+            if (typeof q.condition === 'string' && q.condition.trim()) clean.condition = q.condition.trim().slice(0, 40);
+            if (typeof q.category === 'string' && productSearch.PRODUCT_CATEGORIES.includes(q.category)) clean.category = q.category;
+            if (typeof q.location === 'string' && q.location.trim()) clean.location = q.location.trim().slice(0, 50);
+            if (typeof q.isNegotiable === 'boolean') clean.isNegotiable = q.isNegotiable;
+          }
           if (typeof q.image === 'string' && q.image) clean.image = q.image;
           if (typeof q.pixelate === 'boolean') clean.pixelate = q.pixelate;
           if (typeof q.pixelateStrength === 'number' && Number.isFinite(q.pixelateStrength)) {
@@ -645,7 +695,12 @@ function sanitizeQuizCategories(categories) {
 }
 
 // Draft validation: only quiz name is required, images/audio are validated if present
-function validateQuizPayloadDraft(name, categories, icon) {
+function validateQuizPayloadDraft(name, categories, icon, gameMode = 'jeopardy') {
+  if (gameMode !== undefined && !VALID_GAME_MODES.has(gameMode)) {
+    return 'Ungültiger Spielmodus.';
+  }
+  const mode = normalizeGameMode(gameMode);
+
   if (!name || typeof name !== 'string' || !name.trim()) {
     return 'Bitte gib der Quiz-Vorlage einen Namen.';
   }
@@ -658,7 +713,11 @@ function validateQuizPayloadDraft(name, categories, icon) {
   if (!categories || !Array.isArray(categories)) {
     return 'Ungültiges Format für Kategorien.';
   }
-  if (categories.length > 10) {
+  if (mode === 'was_letzte_preis') {
+    if (categories.length === 0 || categories.length > 1) {
+      return 'Ein „Was letzte Preis?“-Set muss genau eine Produktliste enthalten.';
+    }
+  } else if (categories.length > 10) {
     return 'Ein Quiz darf maximal 10 Kategorien besitzen.';
   }
 
@@ -674,19 +733,34 @@ function validateQuizPayloadDraft(name, categories, icon) {
       if (!Array.isArray(cat.questions)) {
         return `Ungültige Fragenliste in Kategorie ${c + 1}.`;
       }
-      if (cat.questions.length > 15) {
-        return `Kategorie ${c + 1} darf maximal 15 Fragen besitzen.`;
+      const maxQuestions = mode === 'was_letzte_preis' ? 30 : 15;
+      if (cat.questions.length > maxQuestions) {
+        return mode === 'was_letzte_preis'
+          ? 'Ein „Was letzte Preis?“-Set darf maximal 30 Produkte besitzen.'
+          : `Kategorie ${c + 1} darf maximal 15 Fragen besitzen.`;
       }
       for (let qIdx = 0; qIdx < cat.questions.length; qIdx++) {
         const q = cat.questions[qIdx];
         if (!q || typeof q !== 'object') {
-          return `Ungültige Frage ${qIdx + 1} in Kategorie ${c + 1}.`;
+          return `Ungültiger Eintrag ${qIdx + 1} in Kategorie ${c + 1}.`;
         }
         if (q.text !== undefined && (typeof q.text !== 'string' || q.text.trim().length > 160)) {
-          return `Der Frage-Text in Kategorie ${c + 1} bei Frage ${qIdx + 1} darf maximal 160 Zeichen lang sein.`;
+          return mode === 'was_letzte_preis'
+            ? `Der Produkttitel bei Produkt ${qIdx + 1} darf maximal 160 Zeichen lang sein.`
+            : `Der Frage-Text in Kategorie ${c + 1} bei Frage ${qIdx + 1} darf maximal 160 Zeichen lang sein.`;
         }
-        if (q.answer !== undefined && (typeof q.answer !== 'string' || q.answer.trim().length > 100)) {
-          return `Der Antwort-Text in Kategorie ${c + 1} bei Frage ${qIdx + 1} darf maximal 100 Zeichen lang sein.`;
+        if (q.answer !== undefined && (typeof q.answer !== 'string' || q.answer.trim().length > 150)) {
+          return mode === 'was_letzte_preis'
+            ? `Die Notiz bei Produkt ${qIdx + 1} darf maximal 150 Zeichen lang sein.`
+            : `Der Antwort-Text in Kategorie ${c + 1} bei Frage ${qIdx + 1} darf maximal 150 Zeichen lang sein.`;
+        }
+        if (mode === 'was_letzte_preis') {
+          if (q.description !== undefined && (typeof q.description !== 'string' || q.description.trim().length > 400)) {
+            return `Die Beschreibung bei Produkt ${qIdx + 1} darf maximal 400 Zeichen lang sein.`;
+          }
+          if (q.value !== undefined && (typeof q.value !== 'number' || !Number.isFinite(q.value) || q.value < 0 || q.value > 10000000)) {
+            return `Der Preis bei Produkt ${qIdx + 1} muss zwischen 0 € und 10.000.000 € liegen.`;
+          }
         }
         if (q.image) {
           if (typeof q.image !== 'string' || !ALLOWED_IMAGE_DATA_URL.test(q.image)) {
@@ -733,9 +807,20 @@ function validateQuizPayloadDraft(name, categories, icon) {
 }
 
 // Completeness check: verifies all fields are filled for a playable quiz
-function isQuizComplete(categories) {
+function isQuizComplete(categories, gameMode = 'jeopardy') {
+  const mode = normalizeGameMode(gameMode);
   if (!categories || !Array.isArray(categories) || categories.length === 0) {
     return false;
+  }
+  if (mode === 'was_letzte_preis') {
+    const items = categories[0]?.questions;
+    if (!Array.isArray(items) || items.length === 0) return false;
+    for (const item of items) {
+      if (!item || typeof item !== 'object') return false;
+      if (!item.text || typeof item.text !== 'string' || !item.text.trim()) return false;
+      if (typeof item.value !== 'number' || !Number.isFinite(item.value) || item.value <= 0) return false;
+    }
+    return true;
   }
   for (const cat of categories) {
     if (!cat || typeof cat !== 'object' || !cat.name || typeof cat.name !== 'string' || !cat.name.trim()) {
@@ -760,18 +845,19 @@ function isQuizComplete(categories) {
 // 6. Save Custom Quiz (Create)
 app.post('/api/quizzes', quizLimiter, authenticateToken, async (req, res) => {
   try {
-    const { name, categories, isPublic, icon } = req.body || {};
+    const { name, categories, isPublic, icon, gameMode } = req.body || {};
 
-    const validationError = validateQuizPayloadDraft(name, categories, icon);
+    const validationError = validateQuizPayloadDraft(name, categories, icon, gameMode);
     if (validationError) {
       return res.status(400).json({ error: validationError });
     }
 
-    const sanitizedCategories = sanitizeQuizCategories(categories);
+    const mode = normalizeGameMode(gameMode);
+    const sanitizedCategories = sanitizeQuizCategories(categories, mode);
     const id = 'custom_' + crypto.randomUUID();
-    const complete = isQuizComplete(sanitizedCategories) ? 1 : 0;
+    const complete = isQuizComplete(sanitizedCategories, mode) ? 1 : 0;
     const isPublicVal = isPublic === true ? 1 : 0;
-    const safeIcon = typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 16) : '📝';
+    const safeIcon = typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 16) : (mode === 'was_letzte_preis' ? '🏷️' : '📝');
 
     const existingQuiz = await db.get('SELECT id FROM quizzes WHERE name = ? AND user_email = ?', [name.trim(), req.user.email]);
     if (existingQuiz) {
@@ -783,10 +869,10 @@ app.post('/api/quizzes', quizLimiter, authenticateToken, async (req, res) => {
     }
 
     await db.run(
-      'INSERT INTO quizzes (id, name, user_email, categories, icon, is_complete, is_public) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, name.trim(), req.user.email, JSON.stringify(sanitizedCategories), safeIcon, complete, isPublicVal]
+      'INSERT INTO quizzes (id, name, user_email, categories, icon, game_mode, is_complete, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, name.trim(), req.user.email, JSON.stringify(sanitizedCategories), safeIcon, mode, complete, isPublicVal]
     );
-    res.status(201).json({ success: true, id, isComplete: complete === 1, isPublic: isPublicVal === 1 });
+    res.status(201).json({ success: true, id, gameMode: mode, isComplete: complete === 1, isPublic: isPublicVal === 1 });
   } catch (err) {
     console.error('Create Quiz Error:', err);
     res.status(500).json({ error: 'Fehler beim Erstellen des Quizzes.' });
@@ -797,25 +883,26 @@ app.post('/api/quizzes', quizLimiter, authenticateToken, async (req, res) => {
 app.put('/api/quizzes/:id', quizLimiter, authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, categories, isPublic, icon } = req.body || {};
+    const { name, categories, isPublic, icon, gameMode } = req.body || {};
 
-    const validationError = validateQuizPayloadDraft(name, categories, icon);
-    if (validationError) {
-      return res.status(400).json({ error: validationError });
-    }
-
-    const sanitizedCategories = sanitizeQuizCategories(categories);
-    const complete = isQuizComplete(sanitizedCategories) ? 1 : 0;
-    const isPublicVal = isPublic === true ? 1 : 0;
-    const safeIcon = typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 16) : '📝';
-
-    const quiz = await db.get('SELECT id, user_email FROM quizzes WHERE id = ?', [id]);
+    const quiz = await db.get('SELECT id, user_email, game_mode FROM quizzes WHERE id = ?', [id]);
     if (!quiz) {
       return res.status(404).json({ error: 'Quiz nicht gefunden.' });
     }
     if (quiz.user_email !== req.user.email) {
       return res.status(403).json({ error: 'Keine Berechtigung, dieses Quiz zu bearbeiten.' });
     }
+
+    const mode = gameMode !== undefined ? normalizeGameMode(gameMode) : normalizeGameMode(quiz.game_mode);
+    const validationError = validateQuizPayloadDraft(name, categories, icon, mode);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
+    }
+
+    const sanitizedCategories = sanitizeQuizCategories(categories, mode);
+    const complete = isQuizComplete(sanitizedCategories, mode) ? 1 : 0;
+    const isPublicVal = isPublic === true ? 1 : 0;
+    const safeIcon = typeof icon === 'string' && icon.trim() ? icon.trim().slice(0, 16) : (mode === 'was_letzte_preis' ? '🏷️' : '📝');
 
     const existingQuiz = await db.get('SELECT id FROM quizzes WHERE name = ? AND user_email = ? AND id != ?', [name.trim(), req.user.email, id]);
     if (existingQuiz) {
@@ -827,10 +914,10 @@ app.put('/api/quizzes/:id', quizLimiter, authenticateToken, async (req, res) => 
     }
 
     await db.run(
-      'UPDATE quizzes SET name = ?, categories = ?, icon = ?, is_complete = ?, is_public = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [name.trim(), JSON.stringify(sanitizedCategories), safeIcon, complete, isPublicVal, id]
+      'UPDATE quizzes SET name = ?, categories = ?, icon = ?, game_mode = ?, is_complete = ?, is_public = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [name.trim(), JSON.stringify(sanitizedCategories), safeIcon, mode, complete, isPublicVal, id]
     );
-    res.json({ success: true, isComplete: complete === 1, isPublic: isPublicVal === 1 });
+    res.json({ success: true, gameMode: mode, isComplete: complete === 1, isPublic: isPublicVal === 1 });
   } catch (err) {
     console.error('Update Quiz Error:', err);
     res.status(500).json({ error: 'Fehler beim Aktualisieren des Quizzes.' });
@@ -901,6 +988,7 @@ app.get('/api/community-quizzes', optionalAuthenticateToken, async (req, res) =>
     let limit = parseInt(req.query.limit, 10) || 6;
     const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
     const favoritesOnly = req.query.favoritesOnly === 'true';
+    const rawMode = typeof req.query.mode === 'string' ? req.query.mode.trim() : '';
 
     if (page < 1) page = 1;
     if (limit < 1 || limit > 50) limit = 6;
@@ -913,6 +1001,11 @@ app.get('/api/community-quizzes', optionalAuthenticateToken, async (req, res) =>
 
     const params = [];
     let whereClauses = 'q.is_public = 1 AND q.is_complete = 1';
+
+    if (VALID_GAME_MODES.has(rawMode)) {
+      whereClauses += ' AND q.game_mode = ?';
+      params.push(rawMode);
+    }
 
     if (favoritesOnly) {
       whereClauses += ' AND f.user_email = ?';
@@ -935,13 +1028,13 @@ app.get('/api/community-quizzes', optionalAuthenticateToken, async (req, res) =>
 
     if (favoritesOnly) {
       countSql = `SELECT COUNT(*) as count FROM quizzes q JOIN users u ON q.user_email = u.email JOIN user_favorites f ON q.id = f.quiz_id WHERE ${whereClauses}`;
-      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.created_at, u.username as creator_name, 1 as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email JOIN user_favorites f ON q.id = f.quiz_id WHERE ${whereClauses}`;
+      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.game_mode, q.created_at, u.username as creator_name, 1 as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email JOIN user_favorites f ON q.id = f.quiz_id WHERE ${whereClauses}`;
     } else if (req.user) {
       countSql = `SELECT COUNT(*) as count FROM quizzes q JOIN users u ON q.user_email = u.email WHERE ${whereClauses}`;
-      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.created_at, u.username as creator_name, (CASE WHEN f.quiz_id IS NOT NULL THEN 1 ELSE 0 END) as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email LEFT JOIN user_favorites f ON q.id = f.quiz_id AND f.user_email = ? WHERE ${whereClauses}`;
+      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.game_mode, q.created_at, u.username as creator_name, (CASE WHEN f.quiz_id IS NOT NULL THEN 1 ELSE 0 END) as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email LEFT JOIN user_favorites f ON q.id = f.quiz_id AND f.user_email = ? WHERE ${whereClauses}`;
     } else {
       countSql = `SELECT COUNT(*) as count FROM quizzes q JOIN users u ON q.user_email = u.email WHERE ${whereClauses}`;
-      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.created_at, u.username as creator_name, 0 as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email WHERE ${whereClauses}`;
+      selectSql = `SELECT q.id, q.name, q.categories, q.icon, q.game_mode, q.created_at, u.username as creator_name, 0 as is_favorited FROM quizzes q JOIN users u ON q.user_email = u.email WHERE ${whereClauses}`;
     }
 
     selectSql += ' ORDER BY q.created_at DESC LIMIT ? OFFSET ?';
@@ -975,6 +1068,7 @@ app.get('/api/community-quizzes', optionalAuthenticateToken, async (req, res) =>
         id: row.id,
         name: row.name,
         icon: row.icon || '📝',
+        gameMode: row.game_mode || 'jeopardy',
         creatorName: row.creator_name,
         categoriesCount,
         questionsCount,
@@ -1044,7 +1138,7 @@ app.get('/api/community-quizzes/:id', async (req, res) => {
 
   try {
     const quiz = await db.get(
-      'SELECT q.id, q.name, q.icon, q.categories, q.is_complete, q.is_public, u.username as creator_name FROM quizzes q JOIN users u ON q.user_email = u.email WHERE q.id = ? AND q.is_public = 1 AND q.is_complete = 1',
+      'SELECT q.id, q.name, q.icon, q.game_mode, q.categories, q.is_complete, q.is_public, u.username as creator_name FROM quizzes q JOIN users u ON q.user_email = u.email WHERE q.id = ? AND q.is_public = 1 AND q.is_complete = 1',
       [id]
     );
 
@@ -1063,6 +1157,7 @@ app.get('/api/community-quizzes/:id', async (req, res) => {
       id: quiz.id,
       name: quiz.name,
       icon: quiz.icon || '📝',
+      gameMode: quiz.game_mode || 'jeopardy',
       creatorName: quiz.creator_name,
       categories,
       isComplete: quiz.is_complete === 1,

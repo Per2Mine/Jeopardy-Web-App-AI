@@ -13,7 +13,7 @@
           <button 
             type="button"
             (click)="onLogoClick()"
-            class="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/30 text-white/75 hover:text-red-400 rounded-xl transition-all duration-200 cursor-pointer text-[11px] font-extrabold select-none shadow-sm shrink-0"
+            class="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/30 text-white/75 hover:text-red-400 rounded-xl transition-all duration-200 cursor-pointer text-[0.6875rem] font-extrabold select-none shadow-sm shrink-0"
             title="Spiel abbrechen und zur Lobby zurückkehren">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
@@ -21,27 +21,32 @@
             <span>Zur Lobby</span>
           </button>
         } @else {
-          <app-logo size="sm" [clickable]="false"></app-logo>
+          <app-logo size="sm" [clickable]="false" [mode]="p2pService.gameState().gameMode || 'jeopardy'"></app-logo>
         }
         <div class="h-4 w-[1px] bg-white/15 hidden sm:block"></div>
         <span class="text-xs text-white/55 tracking-wider font-semibold truncate">
           Code: <span class="text-jeopardy-gold font-mono font-bold">{{ p2pService.roomCode() }}</span>
         </span>
+        @if (isPriceMode()) {
+          <span class="hidden md:inline-flex text-[0.625rem] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+            🏷️ Was letzte Preis?
+          </span>
+        }
       </div>
 
       <div class="flex items-center gap-2 sm:gap-3 shrink-0">
         <app-audio-settings></app-audio-settings>
         @if (p2pService.isHost()) {
-          <span class="hidden sm:inline-flex text-[10px] bg-jeopardy-accent/20 text-jeopardy-accent border border-jeopardy-accent/35 px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
+          <span class="hidden sm:inline-flex text-[0.625rem] bg-jeopardy-accent/20 text-jeopardy-accent border border-jeopardy-accent/35 px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
             Host / Moderator
           </span>
-          @if (p2pService.gameState().phase === 'BOARD') {
+          @if (p2pService.gameState().phase === 'BOARD' || (isPriceMode() && p2pService.gameState().phase === 'QUESTION')) {
             <app-button variant="danger" size="sm" (click)="onEndGame()">
               Spiel beenden
             </app-button>
           }
         } @else {
-          <span class="hidden sm:inline-flex text-[10px] bg-white/5 border border-white/10 px-2.5 py-1 rounded-full font-semibold uppercase tracking-wider text-white/65">
+          <span class="hidden sm:inline-flex text-[0.625rem] bg-white/5 border border-white/10 px-2.5 py-1 rounded-full font-semibold uppercase tracking-wider text-white/65">
             Spieler-Client
           </span>
         }
@@ -92,13 +97,13 @@
                     ></app-avatar>
                   } @else {
                     <span
-                      class="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black text-white shrink-0 border border-white/20"
+                      class="w-7 h-7 rounded-full flex items-center justify-center text-[0.625rem] font-black text-white shrink-0 border border-white/20"
                       [style.background-color]="getActiveSelectorColor()">
                       {{ getActiveSelectorInitials() }}
                     </span>
                   }
                   <div class="flex flex-col min-w-0 text-left">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-white/45 leading-tight">Auswahl</span>
+                    <span class="text-[0.625rem] font-bold uppercase tracking-wider text-white/45 leading-tight">Auswahl</span>
                     <span class="text-xs font-bold text-white/90 truncate max-w-[260px]">
                       {{ getSelectionStatusText() }}
                     </span>
@@ -124,7 +129,7 @@
               
                 <!-- Category Headers -->
                 @for (cat of categories; track catIdx; let catIdx = $index) {
-                  <div class="jeopardy-cat-header border border-jeopardy-accent/35 rounded-xl p-2.5 sm:p-3 flex items-center justify-center text-center font-extrabold text-[10px] sm:text-xs md:text-sm lg:text-base uppercase tracking-wider text-white min-h-[54px] md:min-h-[72px] lg:min-h-[82px] break-words [word-break:break-word] w-full overflow-hidden">
+                  <div class="jeopardy-cat-header border border-jeopardy-accent/35 rounded-xl p-2.5 sm:p-3 flex items-center justify-center text-center font-extrabold text-[0.625rem] sm:text-xs md:text-sm lg:text-base uppercase tracking-wider text-white min-h-[54px] md:min-h-[72px] lg:min-h-[82px] break-words [word-break:break-word] w-full overflow-hidden">
                     {{ cat.name }}
                   </div>
                 }
@@ -157,7 +162,7 @@
                           [style.border-color]="hasVotes ? getCardBorderColor(catIdx, rowIdx) : ''"
                           [style.box-shadow]="hasVotes ? '0 0 18px ' + getCardBorderColor(catIdx, rowIdx) + '45' : ''"
                           [attr.aria-label]="cat.name + ' für ' + question.value + ' Dollar'"
-                          [class]="'jeopardy-tile jeopardy-tile-clickable shimmer-hover border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[26px] text-jeopardy-gold cursor-pointer relative overflow-hidden ' + 
+                          [class]="'jeopardy-tile jeopardy-tile-clickable shimmer-hover border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold cursor-pointer relative overflow-hidden ' + 
                                    (hasVotes ? 'border-2' : 'border-white/12 hover:border-jeopardy-accent/70')">
                           
                           <span class="relative z-10">{{ question.value }} $</span>
@@ -183,7 +188,7 @@
                         <div 
                           [style.border-color]="hasVotes ? getCardBorderColor(catIdx, rowIdx) : ''"
                           [style.box-shadow]="hasVotes ? '0 0 18px ' + getCardBorderColor(catIdx, rowIdx) + '45' : ''"
-                          [class]="'jeopardy-tile border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[26px] text-jeopardy-gold relative ' + 
+                          [class]="'jeopardy-tile border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold relative ' + 
                                    (hasVotes ? 'border-2' : 'border-white/10')">
                           
                           <span>{{ question.value }} $</span>
@@ -240,8 +245,544 @@
         </div>
       }
 
-      <!-- PHASE B: QUESTION PRESENTATION -->
-      @if (p2pService.gameState().phase === 'QUESTION') {
+      <!-- PHASE B: QUESTION PRESENTATION (Jeopardy vs Was letzte Preis?) -->
+      @if (p2pService.gameState().phase === 'QUESTION' && isPriceMode() && p2pService.gameState().priceGame; as pg) {
+        @let item = pg.currentItem;
+        @let timeoutVal = p2pService.gameState().buzzerTimeout || 1;
+        <div class="w-full max-w-[96%] xl:max-w-[92%] 2xl:max-w-[95rem] glass-surface border border-emerald-400/20 rounded-3xl p-4 sm:p-6 md:p-8 xl:p-10 flex flex-col gap-5 sm:gap-6 relative transition-all duration-500 shadow-2xl animate-scale-in overflow-hidden">
+
+          <!-- Timer progress bar at top -->
+          @if (p2pService.gameState().timerSeconds !== null && timeoutVal > 0 && (pg.subPhase === 'GUESSING' || pg.subPhase === 'AUCTION_BIDDING')) {
+            @let percentage = (p2pService.gameState().timerSeconds! / timeoutVal) * 100;
+            <div class="absolute top-0 left-0 right-0 h-1.5 bg-white/5 overflow-hidden rounded-t-3xl">
+              <div
+                [style.width.%]="percentage"
+                [class]="'h-full transition-all duration-1000 ease-linear ' +
+                         (p2pService.gameState().timerSeconds! <= 3 ? 'bg-red-500 shadow-[0_0_10px_#ef4444]' : 'bg-gradient-to-r from-emerald-400 to-jeopardy-gold')">
+              </div>
+            </div>
+          }
+
+          <!-- Top Badges -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="bg-emerald-500/20 border border-emerald-400/35 px-4 py-1.5 rounded-full text-xs font-black tracking-wider uppercase text-emerald-300">
+                🏷️ Produkt {{ pg.currentRoundIndex + 1 }} von {{ pg.totalRounds }}
+              </span>
+              @if (pg.playStyle === 'auction' && pg.auction) {
+                <span class="bg-jeopardy-gold/15 border border-jeopardy-gold/35 px-3 py-1.5 rounded-full text-[0.6875rem] font-bold text-jeopardy-gold">
+                  🔨 Auktion · Gebotsschritt {{ formatCurrency(pg.auction.step) }}
+                </span>
+              }
+              @if (pg.overbidRule && pg.playStyle !== 'auction') {
+                <span class="bg-amber-500/15 border border-amber-400/30 px-3 py-1.5 rounded-full text-[0.6875rem] font-bold text-amber-300">
+                  ⚠️ Nicht überbieten!
+                </span>
+              }
+            </div>
+
+            @if (p2pService.gameState().timerSeconds !== null && (pg.subPhase === 'GUESSING' || pg.subPhase === 'AUCTION_BIDDING')) {
+              <div
+                role="timer"
+                aria-live="off"
+                [class]="'px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase border transition-all duration-300 flex items-center gap-1.5 shadow-md ' +
+                         (p2pService.gameState().timerSeconds! <= 3 ? 'timer-critical bg-red-500/20 shadow-red-500/20' : 'bg-black/40 border-white/10 text-white')">
+                ⏱️ {{ p2pService.gameState().timerSeconds }}s
+                @if (!p2pService.gameState().timerActive) {
+                  <span class="text-[0.5625rem] text-white/50 font-normal ml-1">(Pausiert)</span>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Product Showcase Card (Kleinanzeigen / Shop Look) -->
+          @if (item) {
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-6 bg-black/25 border border-white/10 rounded-2xl p-4 sm:p-6 items-center">
+              <!-- Image Column -->
+              <div class="md:col-span-2 flex items-center justify-center">
+                @if (item.image) {
+                  <app-pixelated-image
+                    [src]="item.image"
+                    [pixelate]="!!(item.pixelate && pg.subPhase !== 'REVEAL_PRICE')"
+                    [strength]="item.pixelateStrength ?? 80"
+                    [zoom]="pg.subPhase === 'REVEAL_PRICE' ? 1.0 : (item.zoom || 1.0)"
+                    [rotation]="pg.subPhase === 'REVEAL_PRICE' ? 0 : (item.rotation || 0)"
+                    customClass="max-h-64 md:max-h-72 w-auto max-w-full object-contain rounded-xl border border-white/15 shadow-xl">
+                  </app-pixelated-image>
+                } @else {
+                  <div class="w-full aspect-square max-h-56 rounded-2xl border border-white/10 bg-white/[0.02] flex flex-col items-center justify-center gap-2 text-white/30">
+                    <span class="text-5xl">🏷️</span>
+                    <span class="text-[0.6875rem] font-bold uppercase tracking-wider">Kein Produktbild</span>
+                  </div>
+                }
+              </div>
+
+              <!-- Details Column -->
+              <div class="md:col-span-3 flex flex-col gap-3 text-left">
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (item.platform) {
+                    <span class="text-[0.625rem] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                      {{ item.platform }}
+                    </span>
+                  }
+                  @if (item.category) {
+                    <span class="text-[0.625rem] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-jeopardy-accent/15 text-blue-200 border border-jeopardy-accent/30">
+                      {{ item.category }}
+                    </span>
+                  }
+                  @if (item.condition) {
+                    <span class="text-[0.625rem] font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-white/5 text-white/75 border border-white/10">
+                      Zustand: {{ item.condition }}
+                    </span>
+                  }
+                  @if (item.location) {
+                    <span class="text-[0.625rem] font-bold px-2.5 py-1 rounded-lg bg-white/5 text-white/65 border border-white/10">
+                      📍 {{ item.location }}
+                    </span>
+                  }
+                  @if (item.isNegotiable) {
+                    <span class="text-[0.625rem] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                      VB
+                    </span>
+                  }
+                </div>
+
+                <h2 class="text-xl sm:text-2xl md:text-3xl font-black text-white leading-snug">
+                  {{ item.title }}
+                </h2>
+
+                @if (item.description) {
+                  <p class="text-sm text-white/75 leading-relaxed bg-white/[0.02] border border-white/5 rounded-xl p-3.5">
+                    „{{ item.description }}“
+                  </p>
+                }
+
+                <!-- Revealed Real Price Banner (shown to all in REVEAL_PRICE, or always to Host in moderator box below) -->
+                @if (pg.subPhase === 'REVEAL_PRICE') {
+                  <div class="mt-2 p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border border-jeopardy-gold/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-scale-up shadow-lg">
+                    <div>
+                      <span class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">Echter Preis</span>
+                      <div class="text-3xl sm:text-4xl font-black text-white">
+                        {{ formatCurrency(item.actualPrice) }}
+                        @if (item.isNegotiable) {
+                          <span class="text-sm font-bold text-amber-300 ml-1">VB</span>
+                        }
+                      </div>
+                    </div>
+                    @if (item.note) {
+                      <span class="text-xs text-white/80 font-medium max-w-xs">{{ item.note }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- AUCTION SUB-PHASE: BIDDING -->
+          @if (pg.subPhase === 'AUCTION_BIDDING' && pg.auction; as au) {
+            <div class="flex flex-col gap-4">
+              <div class="rounded-2xl border border-jeopardy-gold/30 bg-gradient-to-br from-jeopardy-gold/10 to-emerald-500/5 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">Höchstgebot</span>
+                  <div class="text-3xl sm:text-5xl font-black text-white tabular-nums" aria-live="polite">
+                    {{ au.currentBid > 0 ? formatCurrency(au.currentBid) : 'Noch kein Gebot' }}
+                  </div>
+                </div>
+                @if (au.highBidderId) {
+                  <div class="flex items-center gap-3 animate-pop-in">
+                    <app-avatar [color]="au.highBidderColor" [avatar]="au.highBidderAvatar || ''" [name]="au.highBidderName" [size]="52" mood="excited"></app-avatar>
+                    <div>
+                      <div class="text-[0.625rem] font-black uppercase tracking-widest text-white/50">Führt</div>
+                      <div class="text-lg font-black text-white">{{ au.highBidderName }}</div>
+                    </div>
+                  </div>
+                }
+              </div>
+
+              @if (p2pService.isHost()) {
+                <div class="flex flex-col gap-4 bg-jeopardy-dark/55 border border-white/12 rounded-2xl p-5">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+                    <div>
+                      <span class="text-[0.625rem] font-bold uppercase tracking-widest text-jeopardy-gold">Moderator-Info (Geheim)</span>
+                      <div class="text-xl font-black text-jeopardy-gold">Echter Preis: {{ formatCurrency(item?.actualPrice) }}</div>
+                      @if (item?.note) {
+                        <p class="text-xs text-white/60 mt-0.5">{{ item?.note }}</p>
+                      }
+                    </div>
+                    @if (p2pService.gameState().timerSeconds !== null && !p2pService.gameState().timerActive) {
+                      <app-button variant="accent" size="sm" (click)="onStartTimer()">⚡ Bietzeit starten</app-button>
+                    }
+                  </div>
+
+                  <div class="flex flex-col gap-2">
+                    <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Restbudget der Bieter</span>
+                    <div class="flex flex-wrap gap-2">
+                      @for (player of getActivePlayers(); track player.id) {
+                        <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ' +
+                                      (au.highBidderId === player.id ? 'bg-jeopardy-gold/15 border-jeopardy-gold/45 text-jeopardy-gold' : 'bg-white/[0.03] border-white/10 text-white/70')">
+                          <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
+                          <span>{{ player.name }}</span>
+                          <span class="tabular-nums">{{ au.budgets[player.id] !== undefined ? formatCurrency(au.budgets[player.id]) : 'zuschauend' }}</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onCloseAuctionLot()">
+                    {{ au.highBidderId ? '🔨 Zuschlag an ' + au.highBidderName + ' für ' + formatCurrency(au.currentBid) : '⏭️ Ohne Gebot weiter' }}
+                  </app-button>
+                </div>
+              } @else {
+                @let budget = myBudget(au);
+                <div class="flex flex-col gap-4 bg-black/25 border border-white/12 rounded-2xl p-5 max-w-2xl w-full mx-auto">
+                  @if (budget === null) {
+                    <p class="text-sm text-white/65 text-center py-2">Du bist nach Auktionsbeginn beigetreten und schaust diese Runde zu.</p>
+                  } @else {
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-black uppercase tracking-widest text-emerald-300">Dein Restbudget</span>
+                      <span class="text-xl font-black text-jeopardy-gold tabular-nums">{{ formatCurrency(budget) }}</span>
+                    </div>
+
+                    @if (isHighBidder(au)) {
+                      <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-sm font-bold text-center">
+                        🏆 Du führst mit {{ formatCurrency(au.currentBid) }} – warte auf Überbietung
+                      </div>
+                    } @else {
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        @for (raise of raiseOptions(au); track raise) {
+                          <button
+                            type="button"
+                            (click)="onBid(au, raise)"
+                            [disabled]="!canRaise(au, raise)"
+                            class="flex flex-col items-center gap-0.5 px-4 py-3 rounded-xl border font-black transition-all cursor-pointer bg-gradient-to-b from-jeopardy-gold-light to-jeopardy-gold text-jeopardy-dark border-yellow-200/40 hover:brightness-110 active:scale-[0.97] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:brightness-100">
+                            <span class="text-base tabular-nums">{{ formatCurrency(au.currentBid + raise) }}</span>
+                            <span class="text-[0.625rem] font-bold opacity-70">+ {{ formatCurrency(raise) }}</span>
+                          </button>
+                        }
+                      </div>
+                      @if (!canRaise(au, au.step)) {
+                        <p class="text-xs font-bold text-amber-300 text-center">Dein Budget reicht für kein höheres Gebot.</p>
+                      }
+                    }
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <!-- AUCTION SUB-PHASE: SOLD -->
+          @if (pg.subPhase === 'AUCTION_SOLD' && pg.auction; as au) {
+            @let lot = au.lots[au.lots.length - 1];
+            <div class="flex flex-col gap-4">
+              @if (lot && lot.winnerId) {
+                <div class="p-6 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border border-jeopardy-gold/50 flex flex-col sm:flex-row items-center justify-center gap-4 animate-scale-up">
+                  <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="64" mood="winner"></app-avatar>
+                  <div class="text-center sm:text-left">
+                    <div class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">🔨 Zuschlag!</div>
+                    <div class="text-xl sm:text-2xl font-black text-white">{{ lot.winnerName }} erhält den Artikel</div>
+                    <div class="text-lg font-black text-jeopardy-gold tabular-nums">für {{ formatCurrency(lot.paid) }}</div>
+                  </div>
+                </div>
+              } @else {
+                <div class="p-5 rounded-2xl bg-black/25 border border-white/12 text-center text-sm font-bold text-white/70">
+                  Niemand hat geboten – dieser Artikel bleibt unverkauft.
+                </div>
+              }
+
+              @if (p2pService.isHost()) {
+                <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onNextPriceRound()">
+                  {{ pg.currentRoundIndex + 1 < pg.totalRounds ? 'Nächster Artikel →' : 'Preise aufdecken 🔍' }}
+                </app-button>
+              } @else {
+                <div class="flex items-center justify-center gap-2 py-2">
+                  <span class="w-2 h-2 rounded-full bg-jeopardy-accent animate-ping"></span>
+                  <span class="text-xs text-white/60 font-semibold">Warte auf Moderator...</span>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- AUCTION SUB-PHASE: REVEAL ALL PRICES -->
+          @if (pg.subPhase === 'AUCTION_REVEAL' && pg.auction; as au) {
+            <div class="flex flex-col gap-4">
+              <div>
+                <h3 class="text-lg font-black text-white">Die echten Preise</h3>
+                <p class="text-xs text-white/55 mt-0.5">Endstand = Restbudget + echter Wert der ersteigerten Artikel.</p>
+              </div>
+
+              <div class="flex flex-col gap-2">
+                @for (lot of au.lots; track lot.roundIndex; let i = $index) {
+                  <div [class]="'flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all ' +
+                                (lot.revealed ? 'bg-black/30 border-white/15' : 'bg-black/15 border-white/8 opacity-80')">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="text-[0.625rem] font-black text-white/40 w-5 shrink-0">{{ i + 1 }}</span>
+                      <div class="min-w-0">
+                        <div class="text-sm font-black text-white truncate">{{ lot.title }}</div>
+                        <div class="flex items-center gap-1.5 text-xs text-white/60 mt-0.5">
+                          @if (lot.winnerId) {
+                            <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="20" [animated]="false"></app-avatar>
+                            <span>{{ lot.winnerName }} zahlte {{ formatCurrency(lot.paid) }}</span>
+                          } @else {
+                            <span>Unverkauft</span>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0 sm:justify-end">
+                      @if (lot.revealed) {
+                        <span class="text-base font-black text-white tabular-nums animate-pop-in">{{ formatCurrency(lot.actualPrice) }}</span>
+                        @if (lot.winnerId) {
+                          <span [class]="'text-xs font-black px-2.5 py-1 rounded-full border tabular-nums ' +
+                                         (lotProfit(lot) >= 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35' : 'bg-red-500/20 text-red-300 border-red-400/35')">
+                            {{ lotProfit(lot) >= 0 ? '+' : '' }}{{ formatCurrency(lotProfit(lot)) }}
+                          </span>
+                        }
+                      } @else {
+                        <span class="text-base font-black text-white/30 tracking-widest">???</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <div class="flex flex-col gap-2">
+                <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Zwischenstand</span>
+                <div class="flex flex-wrap gap-2">
+                  @for (player of rankedPlayers(); track player.id; let r = $index) {
+                    <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ' +
+                                  (r === 0 ? 'bg-jeopardy-gold/15 border-jeopardy-gold/45 text-jeopardy-gold' : 'bg-white/[0.03] border-white/10 text-white/75')">
+                      <span>{{ r + 1 }}.</span>
+                      <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
+                      <span>{{ player.name }}</span>
+                      <span class="tabular-nums">{{ formatScore(player.score) }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              @if (p2pService.isHost()) {
+                <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onRevealNextAuctionLot()">
+                  {{ au.revealIndex + 1 < au.lots.length ? '🔍 Nächsten Preis aufdecken' : '🏆 Zur Siegerehrung' }}
+                </app-button>
+              } @else {
+                <div class="flex items-center justify-center gap-2 py-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  <span class="text-xs text-white/60 font-semibold">Moderator deckt die Preise auf...</span>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- SUB-PHASE 1: GUESSING -->
+          @if (pg.subPhase === 'GUESSING') {
+            @if (p2pService.isHost()) {
+              <!-- HOST / MODERATOR VIEW -->
+              <div class="flex flex-col gap-4 bg-jeopardy-dark/55 border border-white/12 rounded-2xl p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+                  <div>
+                    <span class="text-[0.625rem] font-bold uppercase tracking-widest text-jeopardy-gold">Moderator-Info (Geheim)</span>
+                    <div class="text-xl font-black text-jeopardy-gold">
+                      Echter Preis: {{ formatCurrency(item?.actualPrice) }}
+                    </div>
+                    @if (item?.note) {
+                      <p class="text-xs text-white/60 mt-0.5">{{ item?.note }}</p>
+                    }
+                  </div>
+                  @if (p2pService.gameState().timerSeconds !== null && !p2pService.gameState().timerActive) {
+                    <app-button variant="accent" size="sm" (click)="onStartTimer()">
+                      ⚡ Schätz-Timer starten
+                    </app-button>
+                  }
+                </div>
+
+                <!-- Live submission status of players -->
+                <div class="flex flex-col gap-2">
+                  <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">
+                    Eingeloggte Tipps ({{ pg.submittedPlayerIds.length }} / {{ getActivePlayers().length }})
+                  </span>
+                  <div class="flex flex-wrap gap-2">
+                    @for (player of getActivePlayers(); track player.id) {
+                      @let submitted = hasPlayerSubmittedGuess(player.id);
+                      <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ' +
+                                    (submitted ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200' : 'bg-white/[0.03] border-white/10 text-white/50')">
+                        <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
+                        <span>{{ player.name }}</span>
+                        <span>{{ submitted ? '✅' : '⏳' }}</span>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                  <app-button variant="secondary" [fullWidth]="true" (click)="onRevealPriceGuesses()">
+                    👀 Tipps aufdecken
+                  </app-button>
+                  <app-button variant="primary" [fullWidth]="true" (click)="onRevealActualPrice()">
+                    🔥 Direkt auflösen &amp; werten
+                  </app-button>
+                </div>
+              </div>
+            } @else {
+              <!-- PLAYER GUESS INPUT VIEW -->
+              <div class="flex flex-col gap-4 bg-black/25 border border-white/12 rounded-2xl p-5 max-w-xl w-full mx-auto">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-black uppercase tracking-widest text-emerald-300">Deine Preisschätzung</span>
+                  @if (submittedRoundIndex() === pg.currentRoundIndex && lastSubmittedGuess() !== null) {
+                    <span class="text-xs font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 rounded-full">
+                      ✅ Eingeloggt: {{ formatCurrency(lastSubmittedGuess()) }}
+                    </span>
+                  }
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                  <div class="flex-1 flex items-center bg-jeopardy-blue/25 border border-white/15 focus-within:border-emerald-400 rounded-xl px-4 py-3">
+                    <input
+                      type="number"
+                      min="0"
+                      max="10000000"
+                      step="0.5"
+                      placeholder="Betrag in € eingeben..."
+                      [value]="priceGuessInput()"
+                      (input)="priceGuessInput.set($any($event.target).value)"
+                      (keyup.enter)="onSubmitPriceGuess()"
+                      class="w-full bg-transparent text-white font-black text-lg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                    <span class="text-jeopardy-gold font-black text-lg ml-2">€</span>
+                  </div>
+                  <app-button variant="primary" size="lg" (click)="onSubmitPriceGuess()">
+                    {{ submittedRoundIndex() === pg.currentRoundIndex ? 'Tipp ändern' : 'Preis einloggen' }}
+                  </app-button>
+                </div>
+
+                @if (priceInputError()) {
+                  <p class="text-xs font-bold text-red-400">⚠️ {{ priceInputError() }}</p>
+                }
+
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <span class="text-[0.625rem] font-bold uppercase tracking-wider text-white/40">Status:</span>
+                  @for (player of getActivePlayers(); track player.id) {
+                    @let submitted = hasPlayerSubmittedGuess(player.id);
+                    <span [class]="'text-[0.6875rem] font-bold px-2.5 py-0.5 rounded-full border ' +
+                                   (submitted ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-white/5 border-white/10 text-white/45')">
+                      {{ player.name }} {{ submitted ? '✓' : '…' }}
+                    </span>
+                  }
+                </div>
+              </div>
+            }
+          }
+
+          <!-- SUB-PHASE 2: REVEAL GUESSES (before actual price reveal) -->
+          @if (pg.subPhase === 'REVEAL_GUESSES') {
+            <div class="flex flex-col gap-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black uppercase tracking-widest text-white/80">Abgegebene Schätzungen</h3>
+                @if (p2pService.isHost()) {
+                  <span class="text-xs font-black text-jeopardy-gold bg-jeopardy-gold/10 border border-jeopardy-gold/25 px-3 py-1 rounded-full">
+                    Geheim: {{ formatCurrency(item?.actualPrice) }}
+                  </span>
+                }
+              </div>
+
+              @if (pg.revealedGuesses.length === 0) {
+                <div class="p-6 rounded-2xl bg-black/25 border border-white/10 text-center text-sm text-white/60">
+                  Niemand hat einen Tipp abgegeben.
+                </div>
+              } @else {
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  @for (g of pg.revealedGuesses; track g.playerId) {
+                    <div class="p-4 rounded-2xl bg-black/30 border border-white/12 flex items-center justify-between gap-3 animate-scale-up">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <app-avatar [color]="g.playerColor" [avatar]="g.playerAvatar || ''" [name]="g.playerName" [size]="36"></app-avatar>
+                        <span class="text-sm font-bold text-white truncate">{{ g.playerName }}</span>
+                      </div>
+                      <span class="text-lg font-black text-jeopardy-gold shrink-0">{{ formatCurrency(g.guess) }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if (p2pService.isHost()) {
+                <div class="mt-2">
+                  <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onRevealActualPrice()">
+                    🔥 Echten Preis enthüllen &amp; Punkte vergeben
+                  </app-button>
+                </div>
+              } @else {
+                <div class="flex items-center justify-center gap-2 py-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  <span class="text-xs text-white/60 font-semibold">Moderator enthüllt gleich den echten Preis...</span>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- SUB-PHASE 3: REVEAL ACTUAL PRICE & WINNERS -->
+          @if (pg.subPhase === 'REVEAL_PRICE') {
+            <div class="flex flex-col gap-4">
+              @if (pg.allOverbid) {
+                <div class="p-4 rounded-2xl bg-red-500/15 border border-red-400/35 text-red-300 text-center font-bold text-sm">
+                  💥 Alle Spieler haben überboten! In dieser Runde gibt es 0 Punkte.
+                </div>
+              }
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                @for (g of pg.revealedGuesses; track g.playerId) {
+                  <div [class]="'p-4 rounded-2xl border flex items-center justify-between gap-3 transition-all ' +
+                                (g.isWinner ? 'bg-emerald-500/15 border-emerald-400 shadow-lg shadow-emerald-500/15' :
+                                 (g.isOverbid && pg.overbidRule ? 'bg-red-500/10 border-red-500/25 opacity-75' : 'bg-black/25 border-white/10'))">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <app-avatar [color]="g.playerColor" [avatar]="g.playerAvatar || ''" [name]="g.playerName" [size]="40" [mood]="g.isWinner ? 'winner' : 'idle'"></app-avatar>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="text-sm font-black text-white truncate">{{ g.playerName }}</span>
+                          @if (g.isWinner) {
+                            <span class="text-[0.625rem] font-black px-2 py-0.5 rounded-full bg-jeopardy-gold text-neutral-950">
+                              {{ g.isExact ? '🎯 EXAKT +' + g.pointsAwarded : '🏆 +' + g.pointsAwarded + ' Pkt.' }}
+                            </span>
+                          } @else if (g.isOverbid && pg.overbidRule) {
+                            <span class="text-[0.625rem] font-black px-2 py-0.5 rounded-full bg-red-500/25 text-red-300 border border-red-400/30">
+                              Überboten
+                            </span>
+                          }
+                        </div>
+                        <div class="text-xs text-white/60 mt-0.5">
+                          Abweichung: {{ g.isOverbid ? '+' : '-' }}{{ formatCurrency(g.diff) }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                      <span class="text-lg font-black text-white">{{ formatCurrency(g.guess) }}</span>
+                      @if (p2pService.isHost()) {
+                        <div class="flex flex-col gap-1">
+                          <button type="button" (click)="onAdjustScore(g.playerId, 1)" class="px-1.5 py-0.5 text-[0.625rem] font-black bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 rounded cursor-pointer" title="+1 Punkt">+1</button>
+                          <button type="button" (click)="onAdjustScore(g.playerId, -1)" class="px-1.5 py-0.5 text-[0.625rem] font-black bg-red-500/20 hover:bg-red-500/40 text-red-300 rounded cursor-pointer" title="-1 Punkt">-1</button>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+
+              @if (p2pService.isHost()) {
+                <div class="mt-2">
+                  <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onNextPriceRound()">
+                    {{ pg.currentRoundIndex + 1 < pg.totalRounds ? 'Nächstes Produkt →' : 'Zur Siegerehrung 🏆' }}
+                  </app-button>
+                </div>
+              } @else {
+                <div class="flex items-center justify-center gap-2 py-2">
+                  <span class="w-2 h-2 rounded-full bg-jeopardy-accent animate-ping"></span>
+                  <span class="text-xs text-white/60 font-semibold">Warte auf Moderator...</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- PHASE B: QUESTION PRESENTATION (Jeopardy) -->
+      @if (p2pService.gameState().phase === 'QUESTION' && !isPriceMode()) {
         @let activeQ = p2pService.gameState().activeQuestion;
         @let buzzedPlayerId = p2pService.gameState().buzzedPlayerId;
         @let isBuzzed = buzzedPlayerId !== null;
@@ -277,7 +818,7 @@
                          (p2pService.gameState().timerSeconds! <= 3 ? 'timer-critical bg-red-500/20 shadow-red-500/20' : 'bg-black/40 border-white/10 text-white')">
                 ⏱️ {{ p2pService.gameState().timerSeconds }}s
                 @if (!p2pService.gameState().timerActive) {
-                  <span class="text-[9px] text-white/50 font-normal tracking-wider ml-1">(Pausiert)</span>
+                  <span class="text-[0.5625rem] text-white/50 font-normal tracking-wider ml-1">(Pausiert)</span>
                 }
               </div>
             }
@@ -298,7 +839,7 @@
                       }
                       <span class="relative inline-flex rounded-full h-2 w-2 bg-jeopardy-gold"></span>
                     </span>
-                    <span class="text-[10px] font-black uppercase tracking-wider text-white">Audio</span>
+                    <span class="text-[0.625rem] font-black uppercase tracking-wider text-white">Audio</span>
                   </div>
                 }
 
@@ -336,7 +877,7 @@
                 </div>
 
                 <!-- Status text -->
-                <span class="z-10 text-[10px] font-bold uppercase tracking-wider text-white/55">
+                <span class="z-10 text-[0.625rem] font-bold uppercase tracking-wider text-white/55">
                   @if (audioService.questionAudioPlaying()) {
                     Spielt Audio...
                   } @else {
@@ -345,7 +886,7 @@
                 </span>
               </div>
             }
-            <p class="text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-extrabold leading-relaxed text-white max-w-4xl xl:max-w-5xl filter drop-shadow-[0_2px_12px_rgba(255,255,255,0.12)]">
+            <p class="question-text text-xl sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-extrabold leading-relaxed text-white max-w-4xl xl:max-w-5xl filter drop-shadow-[0_2px_12px_rgba(255,255,255,0.12)]">
               „{{ activeQ?.text }}“
             </p>
           </div>
@@ -382,7 +923,7 @@
                 }
 
                 <div class="flex flex-col gap-1.5 w-full pt-2">
-                  <span class="text-[10px] font-bold text-white/45 uppercase tracking-wider">Richtige Antwort-Auflösung</span>
+                  <span class="text-[0.625rem] font-bold text-white/45 uppercase tracking-wider">Richtige Antwort-Auflösung</span>
                   <span class="text-xl font-extrabold text-jeopardy-gold uppercase tracking-wide">
                     {{ activeQ?.answer }}
                   </span>
@@ -402,7 +943,7 @@
                   <!-- Guest Screen Subtext -->
                   <div class="flex items-center gap-2 mt-4">
                     <span class="w-2 h-2 rounded-full bg-jeopardy-accent animate-ping"></span>
-                    <span class="text-[11px] text-white/55 font-semibold">Warte auf Moderator...</span>
+                    <span class="text-[0.6875rem] text-white/55 font-semibold">Warte auf Moderator...</span>
                   </div>
                 }
 
@@ -428,7 +969,7 @@
                     <h4 class="text-base font-extrabold text-white">
                       {{ p2pService.gameState().isInitialTurn ? getBuzzedPlayerName() + ' hat Erstauswahlsrecht!' : getBuzzedPlayerName() + ' hat gebuzzert!' }}
                     </h4>
-                    <p class="text-[10px] text-white/55 uppercase tracking-widest mt-1">
+                    <p class="text-[0.625rem] text-white/55 uppercase tracking-widest mt-1">
                       {{ p2pService.gameState().isInitialTurn ? 'Muss jetzt antworten (Erstversuch)...' : 'Gibt jetzt die Antwort...' }}
                     </p>
                   </div>
@@ -436,7 +977,7 @@
                   <!-- Host Moderator Controls -->
                   @if (p2pService.isHost()) {
                     <div class="flex flex-col gap-1 text-center w-full border-t border-white/10 pt-3 mt-1">
-                      <span class="text-[10px] font-bold text-white/45 uppercase tracking-wider">Antwort-Schlüssel (Lösung)</span>
+                      <span class="text-[0.625rem] font-bold text-white/45 uppercase tracking-wider">Antwort-Schlüssel (Lösung)</span>
                       <span class="text-base font-extrabold text-jeopardy-gold">{{ activeQ?.answer }}</span>
                     </div>
 
@@ -475,7 +1016,7 @@
                   <!-- Host screen: show correct answer and moderator actions -->
                   <div class="w-full max-w-md bg-jeopardy-dark/50 border border-white/10 rounded-2xl p-5 flex flex-col items-center gap-4 text-center shadow-lg">
                     <div class="flex flex-col gap-1">
-                      <span class="text-[10px] font-bold text-white/45 uppercase tracking-wider">Antwort-Schlüssel</span>
+                      <span class="text-[0.625rem] font-bold text-white/45 uppercase tracking-wider">Antwort-Schlüssel</span>
                       <span class="text-base font-extrabold text-jeopardy-gold">{{ activeQ?.answer }}</span>
                     </div>
                     
@@ -509,7 +1050,7 @@
                     @if (p2pService.gameState().buzzerLocked) {
                       <!-- Buzzer is locked after selector failed: Host must choose to release it or end the question -->
                       <div class="w-full flex flex-col gap-3">
-                        <div class="text-[11px] text-red-400 font-bold uppercase tracking-wider">
+                        <div class="text-[0.6875rem] text-red-400 font-bold uppercase tracking-wider">
                           Erstversuch fehlgeschlagen / Zeit abgelaufen
                         </div>
                         <p class="text-xs text-white/60">
@@ -537,7 +1078,7 @@
                       <!-- Free-for-all buzzing state -->
                       <div class="flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full bg-jeopardy-accent animate-ping"></span>
-                        <span class="text-[11px] text-white/55 font-semibold">Warte auf Buzzer der Spieler...</span>
+                        <span class="text-[0.6875rem] text-white/55 font-semibold">Warte auf Buzzer der Spieler...</span>
                       </div>
 
                       <app-button 
@@ -561,7 +1102,7 @@
                        BUZZ!
                      </button>
                     <span 
-                      [class]="isBuzzerDisabled() ? 'text-[10px] text-red-400 font-bold uppercase tracking-widest mt-2 text-center max-w-[220px]' : 'text-[10px] text-white/50 uppercase tracking-widest mt-2 animate-pulse'">
+                      [class]="isBuzzerDisabled() ? 'text-[0.625rem] text-red-400 font-bold uppercase tracking-widest mt-2 text-center max-w-[220px]' : 'text-[0.625rem] text-white/50 uppercase tracking-widest mt-2 animate-pulse'">
                       {{ getBuzzerSubtext() }}
                     </span>
                   </div>
@@ -658,7 +1199,7 @@
                           <span class="w-3 h-3 rounded-full shrink-0" [style.background-color]="getTeamColor(team.id)"></span>
                           <span class="text-base font-black text-white font-sans uppercase tracking-wider">Team {{ team.id }}</span>
                           @if (isWinner) {
-                            <span class="bg-yellow-500/20 text-yellow-300 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border border-yellow-500/35 tracking-widest animate-pulse ml-1">🏆 GEWINNER</span>
+                            <span class="bg-yellow-500/20 text-yellow-300 text-[0.625rem] font-black uppercase px-2.5 py-0.5 rounded-full border border-yellow-500/35 tracking-widest animate-pulse ml-1">🏆 GEWINNER</span>
                           }
                         </div>
                       </div>
@@ -675,7 +1216,7 @@
                         <div class="flex items-center gap-2 bg-black/25 px-3 py-1.5 rounded-xl border border-white/8" [class.opacity-40]="player.isOffline">
                           <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" size="xs" [mood]="isWinner ? 'winner' : 'idle'" class="shrink-0"></app-avatar>
                           <span class="text-xs font-bold text-white/90 truncate max-w-[110px]">{{ player.name }}{{ player.isOffline ? ' (Offline)' : '' }}</span>
-                          <span class="text-[10px] font-black text-jeopardy-gold/80">({{ player.score }} $)</span>
+                          <span class="text-[0.625rem] font-black text-jeopardy-gold/80">({{ player.score }} $)</span>
                         </div>
                       }
                     </div>
@@ -705,17 +1246,17 @@
                           {{ player.name }}{{ player.isOffline ? ' (Offline)' : '' }}
                         </span>
                         @if (isWinner) {
-                          <span class="bg-yellow-500/20 text-yellow-300 text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-yellow-500/35 tracking-widest animate-pulse shrink-0">🏆 Gewinner</span>
+                          <span class="bg-yellow-500/20 text-yellow-300 text-[0.5625rem] font-black uppercase px-2 py-0.5 rounded-full border border-yellow-500/35 tracking-widest animate-pulse shrink-0">🏆 Gewinner</span>
                         }
                       </div>
-                      <span class="text-[9px] uppercase tracking-wider text-white/45 font-bold">
+                      <span class="text-[0.5625rem] uppercase tracking-wider text-white/45 font-bold">
                         {{ player.isHost ? 'Host' : 'Spieler' }}
                       </span>
                     </div>
 
                     <!-- Score -->
                     <div class="text-base font-black text-jeopardy-gold shrink-0">
-                      {{ player.score }} $
+                      {{ formatScore(player.score) }}
                     </div>
                   </div>
                 }
@@ -733,8 +1274,8 @@
                 <div class="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden">
                   <div class="absolute -right-3 -top-3 w-16 h-16 bg-jeopardy-accent/10 rounded-full flex items-center justify-center text-3xl font-bold opacity-35 select-none rotate-12" aria-hidden="true">⚡</div>
                   <div class="flex flex-col">
-                    <span class="text-[10px] font-bold text-jeopardy-accent uppercase tracking-widest">⚡ Buzzer-König</span>
-                    <span class="text-[9px] text-white/45 leading-normal">Schnellste durchschnittliche Buzzzeit</span>
+                    <span class="text-[0.625rem] font-bold text-jeopardy-accent uppercase tracking-widest">⚡ Buzzer-König</span>
+                    <span class="text-[0.5625rem] text-white/45 leading-normal">Schnellste durchschnittliche Buzzzeit</span>
                   </div>
                   @if (buzzerKing(); as king) {
                     <div class="flex items-center gap-3 pt-1">
@@ -757,8 +1298,8 @@
                 <div class="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden">
                   <div class="absolute -right-3 -top-3 w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center text-3xl font-bold opacity-35 select-none rotate-12" aria-hidden="true">🔥</div>
                   <div class="flex flex-col">
-                    <span class="text-[10px] font-bold text-red-400 uppercase tracking-widest">🔥 Risiko-Meister</span>
-                    <span class="text-[9px] text-white/45 leading-normal">Die meisten Punkte durch Fehler verloren</span>
+                    <span class="text-[0.625rem] font-bold text-red-400 uppercase tracking-widest">🔥 Risiko-Meister</span>
+                    <span class="text-[0.5625rem] text-white/45 leading-normal">Die meisten Punkte durch Fehler verloren</span>
                   </div>
                   @if (riskMaster(); as master) {
                     <div class="flex items-center gap-3 pt-1">
@@ -780,24 +1321,26 @@
 
               <!-- Category Champions Section -->
               <div class="bg-white/[0.03] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 w-full">
-                <span class="text-[10px] font-bold text-jeopardy-gold uppercase tracking-widest">👑 Kategorie-Champions</span>
+                <span class="text-[0.625rem] font-bold text-jeopardy-gold uppercase tracking-widest">
+                  {{ isPriceMode() ? '🏷️ Runden-Gewinner pro Produkt' : '👑 Kategorie-Champions' }}
+                </span>
                 <div class="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">
                   @if (categoryChampions().length > 0) {
                     @for (champ of categoryChampions(); track champ.category) {
                       <div class="flex items-center justify-between gap-3 bg-white/[0.02] border border-white/8 rounded-xl p-2.5 hover:bg-white/[0.04] transition-colors">
                         <div class="flex flex-col min-w-0">
-                          <span class="text-[10px] font-extrabold text-white/75 truncate">{{ champ.category }}</span>
+                          <span class="text-[0.625rem] font-extrabold text-white/75 truncate">{{ champ.category }}</span>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                           <span class="text-xs font-bold text-white px-2 py-0.5 rounded-lg border text-right" [style.border-color]="champ.color + '40'" [style.background-color]="champ.color + '18'">
                             {{ champ.name }}
                           </span>
-                          <span class="text-xs font-black text-jeopardy-gold">+{{ champ.score }} $</span>
+                          <span class="text-xs font-black text-jeopardy-gold">+{{ formatScore(champ.score) }}</span>
                         </div>
                       </div>
                     }
                   } @else {
-                    <span class="text-xs text-white/35 italic text-center py-4">Keine Punkte in Kategorien erzielt</span>
+                    <span class="text-xs text-white/35 italic text-center py-4">Keine Punkte erzielt</span>
                   }
                 </div>
               </div>
@@ -808,7 +1351,7 @@
           <!-- Tab 3: Points Timeline Chart -->
           @if (summaryTab() === 'chart') {
             <div class="w-full flex flex-col gap-4 animate-scale-in items-center relative z-10">
-              <span class="text-[10px] font-bold text-white/55 uppercase tracking-widest self-start">📈 Spielverlauf (Punkte-Trend)</span>
+              <span class="text-[0.625rem] font-bold text-white/55 uppercase tracking-widest self-start">📈 Spielverlauf (Punkte-Trend)</span>
               
               @if (chartData(); as chart) {
                 @if (chart.totalSteps > 0) {
@@ -937,7 +1480,7 @@
                       @for (line of chart.svgLines; track line.id) {
                         <div class="flex items-center gap-2">
                           <span class="w-3 h-1.5 rounded" [style.background-color]="line.color"></span>
-                          <span class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ line.name }}</span>
+                          <span class="text-[0.5625rem] font-bold uppercase tracking-wider text-white/65">{{ line.name }}</span>
                         </div>
                       }
                     </div>
@@ -974,7 +1517,7 @@
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between">
         <h3 class="text-xs font-bold uppercase tracking-widest text-white/50">Scoreboard</h3>
-        <span class="text-[10px] text-white/40 font-semibold">
+        <span class="text-[0.625rem] text-white/40 font-semibold">
           {{ p2pService.teamMode() ? p2pService.teamsArray().length + ' Teams' : sortedPlayers().length + ' Spieler' }}
         </span>
       </div>
@@ -991,7 +1534,7 @@
               <!-- Team Header -->
               <div class="flex items-center justify-between pb-1.5 border-b border-white/8">
                 <div class="flex items-center gap-2">
-                  <span class="text-[9px] font-bold text-white/40">#{{ index + 1 }}</span>
+                  <span class="text-[0.5625rem] font-bold text-white/40">#{{ index + 1 }}</span>
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.background-color]="getTeamColor(team.id)"></span>
                   <span class="text-xs font-black text-white flex items-center gap-1.5">
                     Team {{ team.id }}
@@ -1016,15 +1559,15 @@
                         [animated]="false"
                         class="shrink-0">
                       </app-avatar>
-                      <span class="text-[11px] font-semibold text-white/85 truncate">{{ player.name }}{{ player.isOffline ? ' (Off)' : '' }}</span>
+                      <span class="text-[0.6875rem] font-semibold text-white/85 truncate">{{ player.name }}{{ player.isOffline ? ' (Off)' : '' }}</span>
                       @if (!player.isOffline) {
-                        <span class="inline-flex items-center gap-0.5 text-white/35 text-[8px] shrink-0" [title]="player.isHost ? 'Host' : 'Verbindungslatenz zum Host'">
+                        <span class="inline-flex items-center gap-0.5 text-white/35 text-[0.5rem] shrink-0" [title]="player.isHost ? 'Host' : 'Verbindungslatenz zum Host'">
                           <span class="w-1 h-1 rounded-full" [ngClass]="player.ping !== undefined ? (player.ping < 100 ? 'bg-emerald-500' : player.ping < 250 ? 'bg-amber-500' : 'bg-red-500') : 'bg-emerald-500'"></span>
                           <span>{{ player.ping !== undefined ? player.ping + 'ms' : '0ms' }}</span>
                         </span>
                       }
                     </div>
-                    <span class="text-[10px] font-bold text-white/45 shrink-0">{{ player.score }} $</span>
+                    <span class="text-[0.625rem] font-bold text-white/45 shrink-0">{{ player.score }} $</span>
                   </div>
                 }
               </div>
@@ -1040,7 +1583,7 @@
               [class.border-2]="isPlayerActive(player.id)"
               [ngStyle]="getPlayerSidebarStyle(player)">
               <!-- Position -->
-              <span class="text-[10px] font-bold text-white/40 w-4 shrink-0">#{{ index + 1 }}</span>
+              <span class="text-[0.625rem] font-bold text-white/40 w-4 shrink-0">#{{ index + 1 }}</span>
               
               <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" size="xs" [mood]="isPlayerActive(player.id) ? 'happy' : 'idle'" class="shrink-0"></app-avatar>
 
@@ -1054,7 +1597,7 @@
                     <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                   }
                 </div>
-                <span class="text-[9px] uppercase tracking-wider text-white/40 font-bold flex items-center gap-1.5">
+                <span class="text-[0.5625rem] uppercase tracking-wider text-white/40 font-bold flex items-center gap-1.5">
                   <span>{{ player.isHost ? 'Host' : 'Spieler' }}</span>
                   <span>{{ player.id === p2pService.myPlayerId() ? '(Du)' : '' }}</span>
                   @if (!player.isOffline) {
@@ -1068,7 +1611,7 @@
 
               <!-- Score -->
               <div class="text-xs font-black text-jeopardy-gold shrink-0">
-                {{ player.score }} $
+                {{ formatScore(player.score) }}
               </div>
             </div>
           }
@@ -1108,7 +1651,7 @@
             </app-avatar>
           }
           <div class="flex flex-col">
-            <span class="text-[10px] font-black uppercase tracking-widest text-white/55">Nächster Zug</span>
+            <span class="text-[0.625rem] font-black uppercase tracking-widest text-white/55">Nächster Zug</span>
             <span 
               [style.color]="turnOverlayColor()"
               [style.text-shadow]="'0 0 18px ' + turnOverlayColor() + '65'"

@@ -1,7 +1,7 @@
 import { Component, inject, computed, OnInit, OnDestroy, effect, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { P2pService, Player, GameState, GameEvent } from '../../core/services/p2p.service';
+import { P2pService, Player, GameState, GameEvent, AuctionState } from '../../core/services/p2p.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { LogoComponent } from '../../shared/components/logo/logo.component';
 
@@ -37,6 +37,12 @@ export class GamePageComponent implements OnInit, OnDestroy {
   turnOverlayColor = signal('#f1b814');
   turnOverlayAvatar = signal('');
   showCancelGameModal = signal(false);
+
+  // Was letzte Preis? UI states
+  priceGuessInput = signal<string>('');
+  submittedRoundIndex = signal<number | null>(null);
+  lastSubmittedGuess = signal<number | null>(null);
+  priceInputError = signal<string>('');
 
   // Decorative confetti particles for the summary podium screen
   readonly confettiPieces = [
@@ -79,6 +85,24 @@ export class GamePageComponent implements OnInit, OnDestroy {
         lastActiveSelector = state.activeSelectorId;
       } else {
         lastActiveSelector = null;
+      }
+    });
+
+    // Reset local price guess input whenever a new Was letzte Preis round begins
+    let lastPriceRoundIdx: number | null = null;
+    effect(() => {
+      const state = this.p2pService.gameState();
+      if (state?.gameMode === 'was_letzte_preis' && state.priceGame) {
+        const idx = state.priceGame.currentRoundIndex;
+        if (lastPriceRoundIdx !== idx) {
+          lastPriceRoundIdx = idx;
+          this.priceGuessInput.set('');
+          this.priceInputError.set('');
+          this.lastSubmittedGuess.set(null);
+          this.submittedRoundIndex.set(null);
+        }
+      } else {
+        lastPriceRoundIdx = null;
       }
     });
   }
@@ -849,7 +873,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
     }
 
     const state = this.p2pService.gameState();
-    if (!state) return;
+    if (!state || state.gameMode === 'was_letzte_preis') return;
 
     const isHost = this.p2pService.isHost();
     const isBuzzed = state.buzzedPlayerId !== null;
@@ -1009,5 +1033,117 @@ export class GamePageComponent implements OnInit, OnDestroy {
       this.showTurnOverlay.set(false);
       this.turnOverlayTimer = null;
     }, 2800);
+  }
+
+  // --- WAS LETZTE PREIS? HELPERS ---
+
+  isPriceMode(): boolean {
+    return this.p2pService.gameState()?.gameMode === 'was_letzte_preis';
+  }
+
+  formatCurrency(value: number | undefined | null): string {
+    if (value === undefined || value === null || !Number.isFinite(value)) return '—';
+    return value.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+  }
+
+  getActivePlayers(): Player[] {
+    return this.p2pService.players().filter(p => !p.isHost);
+  }
+
+  // --- AUCTION (start budget) HELPERS ---
+
+  isAuctionMode(): boolean {
+    return this.p2pService.gameState()?.priceGame?.playStyle === 'auction';
+  }
+
+  /** Score text for the scoreboard: euros in auction mode, points in guess mode, dollars in Jeopardy. */
+  formatScore(score: number): string {
+    if (this.isAuctionMode()) {
+      return (score ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' €';
+    }
+    return `${score} ${this.isPriceMode() ? 'Pkt.' : '$'}`;
+  }
+
+  myBudget(au: AuctionState): number | null {
+    const id = this.p2pService.myPlayerId();
+    if (!id) return null;
+    const v = au.budgets[id];
+    return v === undefined ? null : v;
+  }
+
+  isHighBidder(au: AuctionState): boolean {
+    return !!au.highBidderId && au.highBidderId === this.p2pService.myPlayerId();
+  }
+
+  /** Quick-raise amounts: 1x, 5x and 10x the bid step. */
+  raiseOptions(au: AuctionState): number[] {
+    return [au.step, au.step * 5, au.step * 10];
+  }
+
+  canRaise(au: AuctionState, raise: number): boolean {
+    const budget = this.myBudget(au);
+    if (budget === null || this.isHighBidder(au)) return false;
+    return Math.round((au.currentBid + raise) * 100) / 100 <= budget;
+  }
+
+  onBid(au: AuctionState, raise: number) {
+    if (!this.canRaise(au, raise)) return;
+    this.p2pService.placeBid(Math.round((au.currentBid + raise) * 100) / 100);
+  }
+
+  onCloseAuctionLot() {
+    this.p2pService.closeAuctionLot();
+  }
+
+  onRevealNextAuctionLot() {
+    this.p2pService.revealNextAuctionLot();
+  }
+
+  lotProfit(lot: { actualPrice?: number; paid: number }): number {
+    return Math.round(((lot.actualPrice ?? 0) - lot.paid) * 100) / 100;
+  }
+
+  rankedPlayers(): Player[] {
+    return [...this.getActivePlayers()].sort((a, b) => b.score - a.score);
+  }
+
+  hasPlayerSubmittedGuess(playerId: string): boolean {
+    const ids = this.p2pService.gameState().priceGame?.submittedPlayerIds || [];
+    return ids.includes(playerId);
+  }
+
+  onSubmitPriceGuess() {
+    this.priceInputError.set('');
+    const raw = this.priceGuessInput().trim().replace(',', '.');
+    if (!raw) {
+      this.priceInputError.set('Bitte gib deinen geschätzten Preis ein.');
+      return;
+    }
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10000000) {
+      this.priceInputError.set('Bitte gib einen gültigen Betrag zwischen 0 € und 10.000.000 € ein.');
+      return;
+    }
+    const rounded = Math.round(parsed * 100) / 100;
+    const roundIdx = this.p2pService.gameState().priceGame?.currentRoundIndex ?? 0;
+    this.submittedRoundIndex.set(roundIdx);
+    this.lastSubmittedGuess.set(rounded);
+    this.p2pService.submitPriceGuess(rounded);
+  }
+
+  onRevealPriceGuesses() {
+    this.p2pService.revealPriceGuesses();
+  }
+
+  onRevealActualPrice() {
+    this.p2pService.revealActualPrice();
+  }
+
+  onNextPriceRound() {
+    this.p2pService.nextPriceRound();
+  }
+
+  onAdjustScore(playerId: string, delta: number) {
+    this.p2pService.adjustPlayerScore(playerId, delta);
   }
 }

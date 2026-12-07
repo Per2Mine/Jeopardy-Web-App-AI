@@ -1,10 +1,15 @@
 <div
-  [style.width.px]="pixelSize()"
-  [style.height.px]="pixelSize()"
+  [style.width.rem]="pixelSize() / 16"
+  [style.height.rem]="pixelSize() / 16"
+  [style.--av-delay]="phase"
   class="avatar-stage relative flex items-center justify-center select-none"
-  [class.avatar-mood-excited]="mood() === 'excited'"
-  [class.avatar-mood-winner]="mood() === 'winner'"
 >
+  <div
+    class="avatar-mood-wrap w-full h-full flex items-center justify-center"
+    [class.avatar-mood-happy]="mood() === 'happy' && shouldAnimate()"
+    [class.avatar-mood-excited]="mood() === 'excited'"
+    [class.avatar-mood-winner]="mood() === 'winner'"
+  >
   @if (parsedAvatar(); as av) {
     <svg
       viewBox="0 0 100 100"
@@ -34,6 +39,18 @@
           <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58" />
           <stop offset="50%" stop-color="#ffffff" stop-opacity="0.16" />
           <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+        </linearGradient>
+
+        <!-- Inner Depth: darkens toward the silhouette edge so shapes read as rounded volumes -->
+        <radialGradient [attr.id]="uid + '_depth'" cx="42%" cy="40%" r="62%">
+          <stop offset="55%" stop-color="#000000" stop-opacity="0" />
+          <stop offset="100%" [attr.stop-color]="palette().deepShadow" stop-opacity="0.55" />
+        </radialGradient>
+
+        <!-- Cool Backlight Rim (top-right edge) -->
+        <linearGradient [attr.id]="uid + '_backlight'" x1="100%" y1="0%" x2="30%" y2="60%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.5" />
+          <stop offset="35%" stop-color="#ffffff" stop-opacity="0" />
         </linearGradient>
 
         <!-- Bottom Bounce Rim Light -->
@@ -101,6 +118,11 @@
             d="M 26 52 C 26 26, 74 26, 74 52 L 74 80 C 74 86, 68 90, 60 90 L 40 90 C 32 90, 26 86, 26 80 Z"
             [attr.fill]="'url(#' + uid + '_rim)'"
           />
+          <path
+            d="M 24 52 C 24 23, 76 23, 76 52 L 76 80 C 76 88, 69 92, 60 92 L 40 92 C 31 92, 24 88, 24 80 Z"
+            [attr.fill]="'url(#' + uid + '_depth)'"
+          />
+          <path d="M 70 34 C 74 38, 75.5 44, 75.5 52" fill="none" [attr.stroke]="'url(#' + uid + '_backlight)'" stroke-width="2.2" stroke-linecap="round" />
           <!-- Glossy 3D Highlight -->
           <ellipse cx="38" cy="36" rx="11" ry="6.5" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-24,38,36)" />
           <circle cx="31" cy="43" r="2.2" fill="#ffffff" opacity="0.45" />
@@ -128,6 +150,7 @@
             [attr.stroke]="palette().deepShadow"
             stroke-width="1.4"
           />
+          <rect x="24" y="29" width="52" height="54" rx="13" [attr.fill]="'url(#' + uid + '_depth)'" />
           <!-- Recessed Glass Visor Plate -->
           <rect x="30" y="37" width="40" height="34" rx="9" fill="rgba(15,23,42,0.16)" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
           <!-- Top Chassis Gloss -->
@@ -161,6 +184,8 @@
             stroke-width="1.2"
           />
           <path d="M 26 51 C 26 29, 74 29, 74 51 L 74 80 C 74 86, 68 90, 60 90 L 40 90 C 32 90, 26 86, 26 80 Z" [attr.fill]="'url(#' + uid + '_rim)'" />
+          <path d="M 24 51 C 24 27, 76 27, 76 51 L 76 80 C 76 88, 69 92, 60 92 L 40 92 C 31 92, 24 88, 24 80 Z" [attr.fill]="'url(#' + uid + '_depth)'" />
+          <path d="M 70 35 C 74 39, 75.5 44, 75.5 51" fill="none" [attr.stroke]="'url(#' + uid + '_backlight)'" stroke-width="2.2" stroke-linecap="round" />
           <ellipse cx="38" cy="37" rx="10" ry="6" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-20,38,37)" />
         } @else if (av.base === 3) {
           <!-- 3: 3D Chubby Octopus -->
@@ -182,6 +207,7 @@
             stroke-width="1.2"
           />
           <ellipse cx="50" cy="45" rx="26.5" ry="25" [attr.fill]="'url(#' + uid + '_rim)'" />
+          <ellipse cx="50" cy="45" rx="28" ry="26.5" [attr.fill]="'url(#' + uid + '_depth)'" />
           <ellipse cx="38" cy="33" rx="13" ry="7.5" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-24,38,33)" />
           <circle cx="30" cy="41" r="2.5" fill="#ffffff" opacity="0.45" />
         } @else if (av.base === 4) {
@@ -197,6 +223,17 @@
             points="50,12 60,36 85,39 66,56 71,80 50,67 29,80 34,56 15,39 40,36"
             [attr.fill]="'url(#' + uid + '_body)'"
           />
+          <polygon
+            points="50,12 60,36 85,39 66,56 71,80 50,67 29,80 34,56 15,39 40,36"
+            [attr.fill]="'url(#' + uid + '_depth)'"
+          />
+          <polygon
+            points="50,12 60,36 85,39 66,56 71,80 50,67 29,80 34,56 15,39 40,36"
+            fill="none"
+            [attr.stroke]="'url(#' + uid + '_backlight)'"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          />
           <ellipse cx="42" cy="31" rx="8.5" ry="5" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-32,42,31)" />
         } @else if (av.base === 5) {
           <!-- 5: 3D Ethereal Floating Ghost -->
@@ -209,6 +246,10 @@
           <path
             d="M 28 50 C 28 26, 72 26, 72 50 L 72 77 Q 66 84, 62 75 Q 57 84, 50 77 Q 43 84, 38 75 Q 34 84, 28 77 Z"
             [attr.fill]="'url(#' + uid + '_rim)'"
+          />
+          <path
+            d="M 26 50 C 26 23, 74 23, 74 50 L 74 79 Q 67 87, 62 77 Q 57 87, 50 79 Q 43 87, 38 77 Q 33 87, 26 79 Z"
+            [attr.fill]="'url(#' + uid + '_depth)'"
           />
           <ellipse cx="38" cy="36" rx="10" ry="6.5" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-22,38,36)" />
         } @else if (av.base === 6) {
@@ -224,6 +265,7 @@
             [attr.stroke]="palette().deepShadow"
             stroke-width="1.2"
           />
+          <ellipse cx="50" cy="44" rx="30" ry="23" [attr.fill]="'url(#' + uid + '_depth)'" />
           <!-- Raised 3D Spots -->
           <circle cx="35" cy="38" r="5.2" fill="#ffffff" opacity="0.45" />
           <circle cx="59" cy="34" r="6.2" fill="#ffffff" opacity="0.4" />
@@ -249,17 +291,23 @@
             [attr.stroke]="palette().deepShadow"
             stroke-width="1.2"
           />
+          <path
+            d="M 26 48 C 26 24, 74 24, 74 48 L 74 80 C 74 88, 66 92, 57 92 L 43 92 C 34 92, 26 88, 26 80 Z"
+            [attr.fill]="'url(#' + uid + '_depth)'"
+          />
           <!-- 3D Cream Belly -->
           <ellipse cx="50" cy="68" rx="17" ry="20.5" [attr.fill]="'url(#' + uid + '_cream)'" />
           <ellipse cx="38" cy="35" rx="9.5" ry="5.5" [attr.fill]="'url(#' + uid + '_gloss)'" transform="rotate(-22,38,35)" />
         }
 
         <!-- Soft 3D Cheek Glow -->
-        <ellipse cx="32" cy="56" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.26" />
-        <ellipse cx="68" cy="56" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.26" />
+        <g class="avatar-look-cheeks">
+          <ellipse cx="32" cy="56" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.26" />
+          <ellipse cx="68" cy="56" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.26" />
+        </g>
 
-        <!-- ================= EYES SELECTION (with blink animation) ================= -->
-        <g [class.avatar-eyes-blink]="canBlink()">
+        <!-- ================= EYES SELECTION (with look-at + blink animation) ================= -->
+        <g class="avatar-look-eyes"><g [class.avatar-eyes-blink]="canBlink()">
           @if (av.eyes === 0) {
             <!-- 0: Glossy 3D Friendly Dots -->
             <circle cx="41.5" cy="48" r="5" [attr.fill]="palette().featureInk" />
@@ -331,9 +379,10 @@
             <path d="M 41.5 48 C 41.5 44, 45.5 44, 45.5 48 C 45.5 51.5, 39.5 51.5, 39.5 47 C 39.5 43, 47.5 43, 47.5 48" [attr.stroke]="palette().featureInk" stroke-width="2.6" stroke-linecap="round" fill="none" />
             <path d="M 58.5 48 C 58.5 44, 62.5 44, 62.5 48 C 62.5 51.5, 56.5 51.5, 56.5 47 C 56.5 43, 64.5 43, 64.5 48" [attr.stroke]="palette().featureInk" stroke-width="2.6" stroke-linecap="round" fill="none" />
           }
-        </g>
+        </g></g>
 
         <!-- ================= MOUTH SELECTION ================= -->
+        <g class="avatar-look-mouth">
         @if (av.mouth === 0) {
           <!-- 0: Friendly Smile -->
           <path d="M 44.5 61 Q 50 67.5 55.5 61" [attr.stroke]="palette().featureInk" stroke-width="3.5" stroke-linecap="round" fill="none" />
@@ -378,8 +427,10 @@
           <line x1="71" y1="55" x2="61" y2="58" [attr.stroke]="palette().featureSubtle" stroke-width="1.6" stroke-linecap="round" />
           <line x1="71" y1="62" x2="61" y2="61" [attr.stroke]="palette().featureSubtle" stroke-width="1.6" stroke-linecap="round" />
         }
+        </g>
 
         <!-- ================= 3D ACCESSORIES / HEADWEAR ================= -->
+        <g [class.avatar-accessory-bob]="shouldAnimate() && av.accessory !== 7">
         @if (av.accessory === 1) {
           <!-- 1: 3D Metallic Royal Crown -->
           <ellipse cx="50" cy="28" rx="18" ry="3.2" fill="#0f172a" opacity="0.22" />
@@ -444,6 +495,7 @@
           />
           <path d="M 40 58.5 Q 44 56.8 48 58.5" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.1" stroke-linecap="round" />
         }
+        </g>
       </g>
     </svg>
   } @else {
@@ -458,4 +510,5 @@
       {{ initials() }}
     </div>
   }
+  </div>
 </div>

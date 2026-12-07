@@ -88,6 +88,16 @@ The application includes full support for containerized deployment using Docker.
 
 ---
 
+## 🏷️ Product autocomplete (Was letzte Preis?)
+
+The price-set editor suggests real products while you type the title (price, condition, category and image are filled in and stay editable).
+
+- Uses the **official eBay Browse API**. Create free keys at https://developer.ebay.com and set `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` (optional: `EBAY_MARKETPLACE`, default `EBAY_DE`; `EBAY_ENV=sandbox`).
+- Without keys, development mode (`NODE_ENV` != `production`) serves a small demo catalogue. In production the suggestions are simply disabled and everything can still be entered manually.
+- Amazon is not scraped (ToS violation, actively blocked). Their official Product Advertising API needs an approved Associates account and could be added as another provider in `backend/productSearch.js`.
+
+---
+
 ## 📂 Project Structure
 
 ```text
