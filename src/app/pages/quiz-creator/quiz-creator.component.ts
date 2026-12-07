@@ -5,7 +5,7 @@ import { ButtonComponent } from '../../shared/components/button/button.component
 import { InputComponent } from '../../shared/components/input/input.component';
 import { LogoComponent } from '../../shared/components/logo/logo.component';
 import { AuthService } from '../../core/services/auth.service';
-import { QuizService, Category, Question } from '../../core/services/quiz.service';
+import { QuizService, Category, Question, GameMode, ProductSuggestion, PRODUCT_CATEGORIES, PRICE_PLATFORMS, PRICE_CONDITIONS } from '../../core/services/quiz.service';
 import { AudioService } from '../../core/services/audio.service';
 
 import { PixelatedImageComponent } from '../../shared/components/pixelated-image/pixelated-image.component';
@@ -29,6 +29,7 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
   private pendingAudioObjectUrl: string | null = null;
 
   editingId = signal<string | null>(null);
+  gameMode = signal<GameMode>('jeopardy');
   quizName = signal('');
   quizIcon = signal('📝');
   showIconSelector = signal(false);
@@ -37,8 +38,40 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
   errorMessage = signal('');
   rowValues = signal<number[]>([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]);
 
+  // Was letzte Preis? product items list
+  priceItems = signal<Question[]>(this.initPriceItems());
+  activePriceIndex = signal<number | null>(null);
+  modalPriceValue = signal<string>('');
+  modalPriceDescription = signal('');
+  modalPricePlatform = signal('Kleinanzeigen');
+  modalPriceCondition = signal('Gebraucht');
+  modalPriceLocation = signal('');
+  modalPriceNegotiable = signal(false);
+  modalPriceCategory = signal('');
+
+  // Fixed option lists (dropdowns). A legacy value that is not in the list is appended so it is never lost.
+  readonly productCategories: readonly string[] = PRODUCT_CATEGORIES;
+  platformOptions = computed(() => this.withCurrent(PRICE_PLATFORMS, this.modalPricePlatform()));
+  conditionOptions = computed(() => this.withCurrent(PRICE_CONDITIONS, this.modalPriceCondition()));
+  private withCurrent(list: readonly string[], current: string): string[] {
+    const c = (current || '').trim();
+    return c && !list.includes(c) ? [...list, c] : [...list];
+  }
+
+  // Product autocomplete (title field)
+  suggestions = signal<ProductSuggestion[]>([]);
+  suggestOpen = signal(false);
+  suggestLoading = signal(false);
+  suggestError = signal('');
+  suggestIndex = signal(-1);
+  suggestProvider = signal<'ebay' | 'demo' | null>(null);
+  suggestApplied = signal('');
+  suggestImageLoading = signal(false);
+  private suggestTimer: any = null;
+  private suggestSeq = 0;
+
   selectableIcons = [
-    '📝', '🎵', '🎮', '🎬', '⚽', '🌍', '🧠', '🔬', '🎨', '🚀',
+    '📝', '🏷️', '💎', '🛍️', '🎵', '🎮', '🎬', '⚽', '🌍', '🧠', '🔬', '🎨', '🚀',
     '🍿', '🍔', '🐾', '💻', '💡', '📚', '🎖️', '🦸', '🎭', '🔮',
     '🎉', '🔥', '🏆', '🧩', '🎸', '📷', '✈️', '🍕', '🍻', '🪐'
   ];
@@ -85,6 +118,8 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
   onEscapeKey() {
     if (this.showIconSelector()) {
       this.showIconSelector.set(false);
+    } else if (this.activePriceIndex() !== null) {
+      this.closePriceItemModal();
     } else if (this.activeCell()) {
       this.closeEditModal();
     }
@@ -92,7 +127,14 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
 
   async ngOnInit() {
     const id = this.route.snapshot.queryParamMap.get('id');
-    if (!id) return;
+    const modeParam = this.route.snapshot.queryParamMap.get('mode');
+    if (!id) {
+      if (modeParam === 'was_letzte_preis') {
+        this.gameMode.set('was_letzte_preis');
+        this.quizIcon.set('🏷️');
+      }
+      return;
+    }
 
     await this.authService.whenReady();
     await this.quizService.whenQuizzesLoaded();
@@ -102,8 +144,16 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
       const template = this.quizService.getTemplateById(id, email);
       if (template && template.userEmail === email) {
         this.editingId.set(id);
+        this.gameMode.set(template.gameMode || 'jeopardy');
         this.quizName.set(template.name);
-        this.quizIcon.set(template.icon || '📝');
+        this.quizIcon.set(template.icon || (template.gameMode === 'was_letzte_preis' ? '🏷️' : '📝'));
+
+        if (template.gameMode === 'was_letzte_preis') {
+          const copiedItems = JSON.parse(JSON.stringify(template.categories[0]?.questions || [])) as Question[];
+          this.priceItems.set(copiedItems.length > 0 ? copiedItems : this.initPriceItems());
+          this.isPublic.set(template.isPublic || false);
+          return;
+        }
         
         const count = template.categories[0]?.questions?.length || 5;
         this.numQuestions.set(count);
@@ -130,6 +180,7 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.suggestTimer) clearTimeout(this.suggestTimer);
     this.modalSessionToken++;
     this.audioService.stopPreview();
     if (this.pendingAudioObjectUrl) {
@@ -601,6 +652,56 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.gameMode() === 'was_letzte_preis') {
+      const items = this.priceItems();
+      if (items.length === 0) {
+        this.errorMessage.set('Ein „Was letzte Preis?“-Set muss mindestens 1 Produkt enthalten.');
+        return;
+      }
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        if (item.text && item.text.trim().length > 160) {
+          this.errorMessage.set(`Der Produkttitel bei Produkt ${idx + 1} darf maximal 160 Zeichen lang sein.`);
+          return;
+        }
+        if (item.description && item.description.trim().length > 400) {
+          this.errorMessage.set(`Die Beschreibung bei Produkt ${idx + 1} darf maximal 400 Zeichen lang sein.`);
+          return;
+        }
+        if (item.answer && item.answer.trim().length > 150) {
+          this.errorMessage.set(`Die Notiz bei Produkt ${idx + 1} darf maximal 150 Zeichen lang sein.`);
+          return;
+        }
+      }
+
+      const wrappedCategories: Category[] = [{ name: 'Produkte', questions: items }];
+      this.isSaving.set(true);
+      try {
+        this.quizService.saveQuiz(
+          qName,
+          wrappedCategories,
+          email,
+          this.editingId() || undefined,
+          this.isPublic(),
+          this.quizIcon(),
+          'was_letzte_preis'
+        ).subscribe({
+          next: () => {
+            this.isSaving.set(false);
+            this.router.navigate(['/']);
+          },
+          error: (err: any) => {
+            this.isSaving.set(false);
+            this.errorMessage.set(err.error?.error || err.message || 'Speichern fehlgeschlagen.');
+          }
+        });
+      } catch (err: any) {
+        this.isSaving.set(false);
+        this.errorMessage.set(err.message || 'Speichern fehlgeschlagen.');
+      }
+      return;
+    }
+
     for (let cIndex = 0; cIndex < finalCategories.length; cIndex++) {
       const cat = finalCategories[cIndex];
       const catName = cat.name ? cat.name.trim() : '';
@@ -641,6 +742,11 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
   }
 
   isQuizCompleteLocal(): boolean {
+    if (this.gameMode() === 'was_letzte_preis') {
+      const items = this.priceItems();
+      if (!items || items.length === 0) return false;
+      return items.every(item => Boolean(item.text?.trim()) && typeof item.value === 'number' && Number.isFinite(item.value) && item.value > 0);
+    }
     const activeNum = this.numQuestions();
     const cats = this.categories();
     if (!cats || cats.length === 0) return false;
@@ -653,6 +759,293 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
       }
     }
     return true;
+  }
+
+  // --- WAS LETZTE PREIS? EDITOR HELPERS ---
+
+  private initPriceItems(): Question[] {
+    return Array.from({ length: 3 }, () => ({
+      text: '',
+      answer: '',
+      value: 0,
+      description: '',
+      platform: 'Kleinanzeigen',
+      condition: 'Gebraucht',
+      location: '',
+      isNegotiable: false
+    }));
+  }
+
+  switchCreatorMode(mode: GameMode) {
+    if (this.editingId() || this.gameMode() === mode) return;
+    this.gameMode.set(mode);
+    this.errorMessage.set('');
+    this.isPublic.set(false);
+    if (mode === 'was_letzte_preis' && this.quizIcon() === '📝') {
+      this.quizIcon.set('🏷️');
+    } else if (mode === 'jeopardy' && this.quizIcon() === '🏷️') {
+      this.quizIcon.set('📝');
+    }
+  }
+
+  isPriceItemFilled(item: Question): boolean {
+    return Boolean(item.text?.trim()) && typeof item.value === 'number' && Number.isFinite(item.value) && item.value > 0;
+  }
+
+  getFilledPriceItemsCount(): number {
+    return this.priceItems().filter(item => this.isPriceItemFilled(item)).length;
+  }
+
+  addPriceItem() {
+    this.errorMessage.set('');
+    if (this.priceItems().length >= 30) {
+      this.errorMessage.set('Ein „Was letzte Preis?“-Set darf maximal 30 Produkte enthalten.');
+      return;
+    }
+    this.priceItems.update(items => [
+      ...items,
+      {
+        text: '',
+        answer: '',
+        value: 0,
+        description: '',
+        platform: 'Kleinanzeigen',
+        condition: 'Gebraucht',
+        location: '',
+        isNegotiable: false
+      }
+    ]);
+  }
+
+  removePriceItem(index: number, event?: Event) {
+    if (event) event.stopPropagation();
+    this.errorMessage.set('');
+    if (this.priceItems().length <= 1) {
+      this.errorMessage.set('Das Set muss mindestens 1 Produkt enthalten.');
+      return;
+    }
+    this.priceItems.update(items => items.filter((_, i) => i !== index));
+  }
+
+  onDropPriceItems(event: CdkDragDrop<Question[]>) {
+    this.priceItems.update(items => {
+      const copy = [...items];
+      moveItemInArray(copy, event.previousIndex, event.currentIndex);
+      return copy;
+    });
+  }
+
+  // --- Product autocomplete ---
+
+  onPriceTitleChange(value: string) {
+    this.modalQuestionText.set(value);
+    this.suggestApplied.set('');
+    this.suggestError.set('');
+    if (this.suggestTimer) clearTimeout(this.suggestTimer);
+    const q = value.trim();
+    if (q.length < 3) {
+      this.suggestSeq++;
+      this.suggestions.set([]);
+      this.suggestOpen.set(false);
+      this.suggestLoading.set(false);
+      return;
+    }
+    this.suggestLoading.set(true);
+    this.suggestTimer = setTimeout(() => this.runProductSearch(q), 300);
+  }
+
+  private runProductSearch(q: string) {
+    const seq = ++this.suggestSeq;
+    this.quizService.searchProducts(q).subscribe({
+      next: res => {
+        if (seq !== this.suggestSeq) return; // a newer keystroke superseded this request
+        this.suggestLoading.set(false);
+        this.suggestProvider.set(res.provider);
+        this.suggestions.set(res.items || []);
+        this.suggestIndex.set(-1);
+        this.suggestOpen.set(res.enabled && (res.items || []).length > 0);
+        if (!res.enabled) {
+          this.suggestError.set('Produktsuche ist nicht eingerichtet (eBay-API-Keys fehlen). Du kannst alles manuell eingeben.');
+        }
+      },
+      error: err => {
+        if (seq !== this.suggestSeq) return;
+        this.suggestLoading.set(false);
+        this.suggestOpen.set(false);
+        this.suggestError.set(err?.error?.error || 'Produktsuche aktuell nicht erreichbar. Du kannst alles manuell eingeben.');
+      }
+    });
+  }
+
+  closeSuggestions() {
+    this.suggestOpen.set(false);
+    this.suggestIndex.set(-1);
+  }
+
+  onSuggestFocusOut(event: FocusEvent, container: HTMLElement) {
+    if (!container.contains(event.relatedTarget as Node | null)) this.closeSuggestions();
+  }
+
+  onSuggestKeydown(event: KeyboardEvent) {
+    const list = this.suggestions();
+    if (!this.suggestOpen() || list.length === 0) {
+      if (event.key === 'ArrowDown' && list.length > 0) {
+        this.suggestOpen.set(true);
+        this.suggestIndex.set(0);
+        event.preventDefault();
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      this.suggestIndex.update(i => (i + 1) % list.length);
+      event.preventDefault();
+    } else if (event.key === 'ArrowUp') {
+      this.suggestIndex.update(i => (i <= 0 ? list.length - 1 : i - 1));
+      event.preventDefault();
+    } else if (event.key === 'Enter' && this.suggestIndex() >= 0) {
+      this.pickSuggestion(list[this.suggestIndex()]);
+      event.preventDefault();
+    } else if (event.key === 'Escape') {
+      this.closeSuggestions();
+      event.stopPropagation(); // do not close the whole modal
+      event.preventDefault();
+    }
+  }
+
+  pickSuggestion(s: ProductSuggestion) {
+    if (this.suggestTimer) clearTimeout(this.suggestTimer);
+    this.suggestSeq++;
+    this.closeSuggestions();
+    this.suggestLoading.set(false);
+
+    this.modalQuestionText.set(s.title);
+    if (s.price !== null && s.price > 0) this.modalPriceValue.set(String(s.price));
+    if (s.condition) this.modalPriceCondition.set(s.condition);
+    if (s.category && this.productCategories.includes(s.category)) this.modalPriceCategory.set(s.category);
+    if (s.location) this.modalPriceLocation.set(s.location);
+    if (s.platform) this.modalPricePlatform.set(s.platform);
+    this.modalTextError.set(null);
+    this.suggestApplied.set(s.source === 'demo'
+      ? 'Demo-Vorschlag übernommen – prüfe und passe die Felder an.'
+      : 'Vorschlag übernommen – prüfe und passe die Felder an. Der Preis ist ein Marktpreis und nicht zwingend der richtige Wert.');
+
+    if (s.imageUrl) {
+      const token = this.modalSessionToken;
+      this.suggestImageLoading.set(true);
+      this.imageError.set(null);
+      this.quizService.fetchProductImage(s.imageUrl).subscribe({
+        next: res => {
+          this.suggestImageLoading.set(false);
+          if (token !== this.modalSessionToken) return; // modal was closed/reopened meanwhile
+          this.modalImage.set(res.dataUrl);
+        },
+        error: () => {
+          this.suggestImageLoading.set(false);
+          if (token !== this.modalSessionToken) return;
+          this.imageError.set('Das Produktbild konnte nicht übernommen werden. Du kannst selbst eines hochladen.');
+        }
+      });
+    }
+  }
+
+  openPriceItemModal(index: number) {
+    this.modalSessionToken++;
+    this.suggestSeq++;
+    this.suggestions.set([]);
+    this.closeSuggestions();
+    this.suggestError.set('');
+    this.suggestApplied.set('');
+    this.suggestImageLoading.set(false);
+    const item = this.priceItems()[index];
+    if (!item) return;
+
+    this.activePriceIndex.set(index);
+    this.modalQuestionText.set(item.text || '');
+    this.modalAnswerText.set(item.answer || '');
+    this.modalPriceValue.set(item.value > 0 ? String(item.value) : '');
+    this.modalPriceDescription.set(item.description || '');
+    this.modalPricePlatform.set(item.platform || 'Kleinanzeigen');
+    this.modalPriceCondition.set(item.condition || 'Gebraucht');
+    this.modalPriceLocation.set(item.location || '');
+    this.modalPriceNegotiable.set(Boolean(item.isNegotiable));
+    this.modalPriceCategory.set(item.category || '');
+    this.modalTextError.set(null);
+
+    this.modalImage.set(item.image || null);
+    this.modalPixelate.set(item.pixelate || false);
+    this.modalPixelateStrength.set(item.pixelateStrength ?? 80);
+    this.modalZoom.set(item.zoom || 1.0);
+    this.modalRotation.set(item.rotation || 0);
+    this.imageError.set(null);
+  }
+
+  closePriceItemModal() {
+    this.modalSessionToken++;
+    this.suggestSeq++;
+    if (this.suggestTimer) clearTimeout(this.suggestTimer);
+    this.closeSuggestions();
+    this.activePriceIndex.set(null);
+  }
+
+  savePriceItemModal() {
+    const idx = this.activePriceIndex();
+    if (idx === null) return;
+
+    this.modalTextError.set(null);
+    const title = this.modalQuestionText().trim();
+    const note = this.modalAnswerText().trim();
+    const desc = this.modalPriceDescription().trim();
+    const parsedPrice = parseFloat(String(this.modalPriceValue()).replace(',', '.'));
+
+    if (title.length > 160) {
+      this.modalTextError.set('Der Produkttitel darf maximal 160 Zeichen lang sein.');
+      return;
+    }
+    if (desc.length > 400) {
+      this.modalTextError.set('Die Beschreibung darf maximal 400 Zeichen lang sein.');
+      return;
+    }
+    if (note.length > 150) {
+      this.modalTextError.set('Die Auflösungs-Notiz darf maximal 150 Zeichen lang sein.');
+      return;
+    }
+    if (this.modalPriceValue().trim() !== '' && (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 10000000)) {
+      this.modalTextError.set('Bitte gib einen gültigen Preis zwischen 0 € und 10.000.000 € ein.');
+      return;
+    }
+
+    const finalPrice = Number.isFinite(parsedPrice) && parsedPrice > 0
+      ? Math.round(parsedPrice * 100) / 100
+      : 0;
+
+    this.priceItems.update(items => {
+      const next = [...items];
+      next[idx] = {
+        ...next[idx],
+        text: title,
+        value: finalPrice,
+        description: desc || undefined,
+        platform: this.modalPricePlatform().trim() || undefined,
+        condition: this.modalPriceCondition().trim() || undefined,
+        category: this.productCategories.includes(this.modalPriceCategory()) ? this.modalPriceCategory() : undefined,
+        location: this.modalPriceLocation().trim() || undefined,
+        isNegotiable: this.modalPriceNegotiable(),
+        answer: note,
+        image: this.modalImage() || undefined,
+        pixelate: this.modalPixelate(),
+        pixelateStrength: this.modalPixelateStrength(),
+        zoom: this.modalZoom(),
+        rotation: this.modalRotation()
+      };
+      return next;
+    });
+
+    this.modalSessionToken++;
+    this.activePriceIndex.set(null);
+  }
+
+  formatEur(value: number): string {
+    return (value || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
   }
 
   onDragHandlePointerDown(event: PointerEvent) {

@@ -232,9 +232,11 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
 
     const userCountRow = await db.get('SELECT COUNT(*) as count FROM users');
     const quizCountRow = await db.get('SELECT COUNT(*) as count FROM quizzes');
+    const wlpQuizRow = await db.get("SELECT COUNT(*) as count FROM quizzes WHERE game_mode = 'was_letzte_preis'");
     const publicQuizRow = await db.get('SELECT COUNT(*) as count FROM quizzes WHERE is_public = 1');
     const favoriteRow = await db.get('SELECT COUNT(*) as count FROM user_favorites');
     const lobbyCountRow = await db.get('SELECT COUNT(*) as count FROM lobby_creations');
+    const wlpLobbyRow = await db.get("SELECT COUNT(*) as count FROM lobby_creations WHERE game_mode = 'was_letzte_preis'");
     const requestCountRow = await db.get("SELECT COUNT(*) as count FROM request_logs WHERE created_at >= date('now', 'start of day')");
 
     // Recent registrations
@@ -296,9 +298,11 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
       totals: {
         users: userCountRow ? userCountRow.count : 0,
         quizzes: quizCountRow ? quizCountRow.count : 0,
+        wlpQuizzes: wlpQuizRow ? wlpQuizRow.count : 0,
         publicQuizzes: publicQuizRow ? publicQuizRow.count : 0,
         favorites: favoriteRow ? favoriteRow.count : 0,
         lobbies: lobbyCountRow ? lobbyCountRow.count : 0,
+        wlpLobbies: wlpLobbyRow ? wlpLobbyRow.count : 0,
         requests: requestCountRow ? requestCountRow.count : 0,
         dbSize
       },
@@ -412,7 +416,7 @@ app.post('/api/admin/users/reset-password', authenticateAdmin, async (req, res) 
 app.get('/api/admin/quizzes', authenticateAdmin, async (req, res) => {
   try {
     const rows = await db.all(`
-      SELECT q.id, q.name, q.user_email, q.categories, q.icon, q.is_complete, q.is_public, q.created_at, q.updated_at, u.username as creator_username 
+      SELECT q.id, q.name, q.user_email, q.categories, q.icon, q.game_mode, q.is_complete, q.is_public, q.created_at, q.updated_at, u.username as creator_username 
       FROM quizzes q 
       JOIN users u ON q.user_email = u.email 
       ORDER BY q.created_at DESC
@@ -436,6 +440,7 @@ app.get('/api/admin/quizzes', authenticateAdmin, async (req, res) => {
         id: row.id,
         name: row.name,
         icon: row.icon || '📝',
+        gameMode: row.game_mode || 'jeopardy',
         creatorEmail: row.user_email,
         creatorName: row.creator_username,
         categoriesCount,

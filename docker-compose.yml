@@ -14,6 +14,8 @@ services:
       - NODE_ENV=production
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in your environment or .env file}
       - ADMIN_JWT_SECRET=${ADMIN_JWT_SECRET:-}
+      - EBAY_CLIENT_ID=${EBAY_CLIENT_ID:-}
+      - EBAY_CLIENT_SECRET=${EBAY_CLIENT_SECRET:-}
     restart: unless-stopped
 
 volumes:

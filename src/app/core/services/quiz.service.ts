@@ -4,10 +4,58 @@ import { AuthService } from './auth.service';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 
+export type GameMode = 'jeopardy' | 'was_letzte_preis';
+
+// Fixed option lists for "Was letzte Preis?" items (keep PRODUCT_CATEGORIES in sync with backend/productSearch.js)
+export const PRODUCT_CATEGORIES = [
+  'Elektronik',
+  'Handy & Tablet',
+  'Computer & Konsolen',
+  'Haushalt & Garten',
+  'Möbel & Wohnen',
+  'Mode & Accessoires',
+  'Sport & Freizeit',
+  'Auto & Fahrrad',
+  'Spielzeug & Games',
+  'Bücher, Filme & Musik',
+  'Sammeln & Antiquitäten',
+  'Baby & Kind',
+  'Sonstiges'
+] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+export const PRICE_PLATFORMS = ['Kleinanzeigen', 'eBay', 'Amazon', 'Vinted', 'Facebook Marketplace', 'Sonstiges'] as const;
+export const PRICE_CONDITIONS = ['Neu', 'Neuwertig', 'Sehr gut', 'Gut', 'Gebraucht', 'Defekt', 'Eigenbau'] as const;
+
+export interface ProductSuggestion {
+  title: string;
+  price: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  condition: string;
+  category: string;
+  location: string;
+  platform: string;
+  source: 'ebay' | 'demo';
+  url: string | null;
+}
+
+export interface ProductSearchResult {
+  provider: 'ebay' | 'demo' | null;
+  enabled: boolean;
+  items: ProductSuggestion[];
+}
+
 export interface Question {
   text: string;
   answer: string;
   value: number;
+  description?: string;
+  platform?: string;
+  condition?: string;
+  category?: string;
+  location?: string;
+  isNegotiable?: boolean;
   image?: string;
   pixelate?: boolean;
   pixelateStrength?: number;
@@ -31,6 +79,7 @@ export interface QuizTemplate {
   id: string;
   name: string;
   icon: string;
+  gameMode?: GameMode;
   userEmail?: string; // Owned by user if set
   isComplete?: boolean; // Whether all fields are filled
   isPublic?: boolean; // Public visibility
@@ -55,6 +104,14 @@ export class QuizService {
 
   // Default system templates
   private defaultTemplates: QuizTemplate[] = [];
+
+  searchProducts(query: string) {
+    return this.http.get<ProductSearchResult>('/api/products/search', { params: { q: query } });
+  }
+
+  fetchProductImage(imageUrl: string) {
+    return this.http.get<{ dataUrl: string }>('/api/products/image', { params: { url: imageUrl } });
+  }
 
   constructor() {
     effect(() => {
@@ -142,11 +199,19 @@ export class QuizService {
   /**
    * Save a new custom quiz via Express API. Returns Observable.
    */
-  saveQuiz(name: string, categories: Category[], userEmail: string, id?: string, isPublic: boolean = false, icon: string = '📝'): Observable<any> {
+  saveQuiz(
+    name: string,
+    categories: Category[],
+    userEmail: string,
+    id?: string,
+    isPublic: boolean = false,
+    icon: string = '📝',
+    gameMode: GameMode = 'jeopardy'
+  ): Observable<any> {
     if (!name.trim()) {
       throw new Error('Bitte gib der Quiz-Vorlage einen Namen.');
     }
-    if (categories.length > 10) {
+    if (gameMode === 'jeopardy' && categories.length > 10) {
       throw new Error('Ein Quiz darf maximal 10 Kategorien besitzen.');
     }
 
@@ -155,43 +220,46 @@ export class QuizService {
 
     // Validate images and audio if present
     categories.forEach((cat) => {
-      cat.questions.forEach((q) => {
+      cat.questions.forEach((q, idx) => {
+        const label = gameMode === 'was_letzte_preis'
+          ? `Produkt ${idx + 1}`
+          : `Kategorie "${cat.name || 'Unbenannt'}" bei ${q.value} $`;
         if (q.image) {
           if (!allowedImageRegex.test(q.image)) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat ein ungültiges Bildformat bei ${q.value} $ (nur PNG, JPEG, WEBP, GIF).`);
+            throw new Error(`${label} hat ein ungültiges Bildformat (nur PNG, JPEG, WEBP, GIF).`);
           }
           const base64Body = q.image.split(',')[1] || '';
           const approximateSize = base64Body.length * 0.75;
           if (approximateSize > 5 * 1024 * 1024) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat ein zu großes Bild bei ${q.value} $ (max. 5 MB).`);
+            throw new Error(`${label} hat ein zu großes Bild (max. 5 MB).`);
           }
         }
         if (q.audio) {
           if (!allowedAudioRegex.test(q.audio)) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat ein ungültiges Audioformat bei ${q.value} $. Nur MP3 erlaubt.`);
+            throw new Error(`${label} hat ein ungültiges Audioformat. Nur MP3 erlaubt.`);
           }
           const base64Body = q.audio.split(',')[1] || '';
           const approximateSize = base64Body.length * 0.75;
           if (approximateSize > 10 * 1024 * 1024) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat eine zu große Audiodatei bei ${q.value} $ (max. 10 MB).`);
+            throw new Error(`${label} hat eine zu große Audiodatei (max. 10 MB).`);
           }
           if (q.audioStart !== undefined && q.audioEnd !== undefined && q.audioEnd < q.audioStart) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat einen ungültigen Audio-Zeitbereich bei ${q.value} $.`);
+            throw new Error(`${label} hat einen ungültigen Audio-Zeitbereich.`);
           }
           if (q.audioSpeed !== undefined && (q.audioSpeed < 0.5 || q.audioSpeed > 2.0)) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat einen ungültigen Geschwindigkeitswert bei ${q.value} $.`);
+            throw new Error(`${label} hat einen ungültigen Geschwindigkeitswert.`);
           }
           if (q.audioPitch !== undefined && (q.audioPitch < -12 || q.audioPitch > 12)) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat einen ungültigen Tonhöhenwert bei ${q.value} $.`);
+            throw new Error(`${label} hat einen ungültigen Tonhöhenwert.`);
           }
           if (q.audioStart !== undefined && q.audioEnd !== undefined && q.audioEnd - q.audioStart > 10.1) {
-            throw new Error(`Kategorie "${cat.name || 'Unbenannt'}" hat einen zu langen Audio-Ausschnitt bei ${q.value} $ (max. 10 Sekunden).`);
+            throw new Error(`${label} hat einen zu langen Audio-Ausschnitt (max. 10 Sekunden).`);
           }
         }
       });
     });
 
-    const body = { name: name.trim(), categories, isPublic, icon };
+    const body = { name: name.trim(), categories, isPublic, icon, gameMode };
     const request$ = id
       ? this.http.put<any>(`/api/quizzes/${encodeURIComponent(id)}`, body)
       : this.http.post<any>('/api/quizzes', body);
@@ -203,13 +271,22 @@ export class QuizService {
     );
   }
 
-  getCommunityQuizzes(page: number, limit: number, search: string = '', favoritesOnly: boolean = false): Observable<{ quizzes: any[], total: number, page: number, limit: number, totalPages: number }> {
-    const params = {
+  getCommunityQuizzes(
+    page: number,
+    limit: number,
+    search: string = '',
+    favoritesOnly: boolean = false,
+    mode?: GameMode
+  ): Observable<{ quizzes: any[], total: number, page: number, limit: number, totalPages: number }> {
+    const params: Record<string, string> = {
       page: page.toString(),
       limit: limit.toString(),
       search,
       favoritesOnly: favoritesOnly.toString()
     };
+    if (mode) {
+      params['mode'] = mode;
+    }
     return this.http.get<any>('/api/community-quizzes', { params });
   }
 
@@ -277,6 +354,11 @@ export class QuizService {
     }
     // Fallback: check locally
     if (!template.categories || template.categories.length === 0) return false;
+    if (template.gameMode === 'was_letzte_preis') {
+      const items = template.categories[0]?.questions;
+      if (!items || items.length === 0) return false;
+      return items.every(item => Boolean(item.text?.trim()) && typeof item.value === 'number' && item.value > 0);
+    }
     for (const cat of template.categories) {
       if (!cat.name?.trim()) return false;
       if (!cat.questions || cat.questions.length === 0) return false;

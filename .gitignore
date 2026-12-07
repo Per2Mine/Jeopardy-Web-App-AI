@@ -48,3 +48,8 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Local secrets (API keys etc.) - never commit
+.env
+.env.*
+!.env.example

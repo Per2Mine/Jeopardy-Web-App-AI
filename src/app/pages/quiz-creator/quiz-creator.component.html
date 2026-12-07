@@ -6,16 +6,43 @@
   <!-- Header Bar -->
   <div class="w-full max-w-7xl 2xl:max-w-[90%] mx-auto flex flex-col sm:flex-row justify-between items-center gap-4 glass-surface border border-white/15 p-5 rounded-3xl shadow-[0_15px_35px_rgba(0,0,0,0.65)] relative z-10">
     <div class="flex items-center gap-3">
-      <app-logo size="sm"></app-logo>
+      <app-logo size="sm" [mode]="gameMode()"></app-logo>
       <div class="h-6 w-[1px] bg-white/20 hidden sm:block"></div>
       <div>
-        <h1 class="text-lg font-black text-white leading-tight">{{ editingId() ? 'Quiz bearbeiten' : 'Quiz-Creator' }}</h1>
-        <p class="text-xs text-white/55">{{ editingId() ? 'Bearbeite deine benutzerdefinierte Jeopardy-Vorlage' : 'Erstelle deine eigene Jeopardy-Vorlage' }}</p>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-black text-white leading-tight">
+            {{ gameMode() === 'was_letzte_preis' ? (editingId() ? 'Produkt-Set bearbeiten' : 'Preis-Set Creator') : (editingId() ? 'Quiz bearbeiten' : 'Quiz-Creator') }}
+          </h1>
+          <span [class]="'text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ' + (gameMode() === 'was_letzte_preis' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-jeopardy-accent/20 text-blue-200 border-jeopardy-accent/30')">
+            {{ gameMode() === 'was_letzte_preis' ? '🏷️ Was letzte Preis?' : '⚡ Jeopardy!' }}
+          </span>
+        </div>
+        <p class="text-xs text-white/55">
+          {{ gameMode() === 'was_letzte_preis'
+            ? (editingId() ? 'Bearbeite dein Produkt-Set für „Was letzte Preis?“' : 'Erstelle Produkte & Inserate zum Preisschätzen')
+            : (editingId() ? 'Bearbeite deine benutzerdefinierte Jeopardy-Vorlage' : 'Erstelle deine eigene Jeopardy-Vorlage') }}
+        </p>
       </div>
     </div>
 
-    <!-- Actions -->
-    <div class="flex items-center gap-3 w-full sm:w-auto">
+    <!-- Mode Switcher (only when creating a new set) & Actions -->
+    <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+      @if (!editingId()) {
+        <div class="flex p-1 bg-black/35 rounded-xl border border-white/10">
+          <button
+            type="button"
+            (click)="switchCreatorMode('jeopardy')"
+            [class]="'px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ' + (gameMode() === 'jeopardy' ? 'bg-jeopardy-accent text-white shadow' : 'text-white/60 hover:text-white')">
+            ⚡ Jeopardy!
+          </button>
+          <button
+            type="button"
+            (click)="switchCreatorMode('was_letzte_preis')"
+            [class]="'px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ' + (gameMode() === 'was_letzte_preis' ? 'bg-emerald-500 text-neutral-950 shadow' : 'text-white/60 hover:text-white')">
+            🏷️ Was letzte Preis?
+          </button>
+        </div>
+      }
       <app-button 
         variant="ghost" 
         size="md" 
@@ -59,11 +86,11 @@
             @if (showIconSelector()) {
               <div class="absolute top-14 left-0 z-50 bg-jeopardy-dark/95 backdrop-blur-xl border border-white/15 rounded-2xl p-3 shadow-2xl w-64 flex flex-col gap-3 animate-scale-in">
                 <div class="flex items-center justify-between w-full pb-1.5 border-b border-white/8">
-                  <span class="text-[10px] font-black uppercase text-white/65 tracking-wider">Icon wählen</span>
+                  <span class="text-[0.625rem] font-black uppercase text-white/65 tracking-wider">Icon wählen</span>
                   <button 
                     type="button"
                     (click)="showIconSelector.set(false)"
-                    class="text-[10px] text-white/45 hover:text-white cursor-pointer">
+                    class="text-[0.625rem] text-white/45 hover:text-white cursor-pointer">
                     Schließen
                   </button>
                 </div>
@@ -85,8 +112,8 @@
         <!-- Quiz Name Input -->
         <div class="flex-1 min-w-0">
           <app-input
-            label="Quiz-Name"
-            placeholder="z.B. Kneipenquiz Sommer 2026"
+            [label]="gameMode() === 'was_letzte_preis' ? 'Set-Name' : 'Quiz-Name'"
+            [placeholder]="gameMode() === 'was_letzte_preis' ? 'z.B. Skurrile Kleinanzeigen' : 'z.B. Kneipenquiz Sommer 2026'"
             [(value)]="quizName"
             [maxLength]="30">
           </app-input>
@@ -105,47 +132,77 @@
             </app-toggle>
           </div>
           @if (!isQuizCompleteLocal()) {
-            <span class="text-[9px] text-amber-400/85 font-bold ml-1">Nur für vollständige Quizzes</span>
+            <span class="text-[0.5625rem] text-amber-400/85 font-bold ml-1">
+              {{ gameMode() === 'was_letzte_preis' ? 'Nur für vollständige Sets' : 'Nur für vollständige Quizzes' }}
+            </span>
           }
         </div>
       </div>
 
-      <!-- Fragen pro Kategorie (Zeilenanzahl) -->
-      <div class="flex flex-col gap-1.5">
-        <span class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1.5">Fragen pro Kategorie</span>
-        <div class="flex p-1 bg-black/30 rounded-xl border border-white/8 h-12 items-center">
-          @for (count of [3, 4, 5, 6, 7, 8, 9, 10]; track count) {
-            <button 
-              type="button"
-              (click)="onNumQuestionsChange(count)"
-              [class]="'flex-1 py-1.5 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer text-center ' + 
-                       (numQuestions() === count ? 'bg-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
-              {{ count }}
-            </button>
-          }
+      @if (gameMode() === 'jeopardy') {
+        <!-- Fragen pro Kategorie (Zeilenanzahl) -->
+        <div class="flex flex-col gap-1.5">
+          <span class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1.5">Fragen pro Kategorie</span>
+          <div class="flex p-1 bg-black/30 rounded-xl border border-white/8 h-12 items-center">
+            @for (count of [3, 4, 5, 6, 7, 8, 9, 10]; track count) {
+              <button 
+                type="button"
+                (click)="onNumQuestionsChange(count)"
+                [class]="'flex-1 py-1.5 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer text-center ' + 
+                         (numQuestions() === count ? 'bg-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
+                {{ count }}
+              </button>
+            }
+          </div>
         </div>
-      </div>
 
-      <!-- Progress Card -->
-      <div class="flex flex-col justify-center p-4 bg-jeopardy-blue/20 border border-white/8 rounded-2xl">
-        <span class="text-xs font-bold text-white/55 uppercase tracking-widest mb-1.5">Ausfüll-Status</span>
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex-1 bg-black/35 rounded-full h-3.5 overflow-hidden border border-white/8 p-[2px]">
-            <div 
-              [style.width.%]="totalQuestionsCount() > 0 ? (getFilledCellsCount() / totalQuestionsCount()) * 100 : 0"
-              class="h-full bg-[linear-gradient(90deg,_var(--color-jeopardy-accent),_var(--color-jeopardy-gold))] rounded-full transition-all duration-500">
+        <!-- Progress Card -->
+        <div class="flex flex-col justify-center p-4 bg-jeopardy-blue/20 border border-white/8 rounded-2xl">
+          <span class="text-xs font-bold text-white/55 uppercase tracking-widest mb-1.5">Ausfüll-Status</span>
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex-1 bg-black/35 rounded-full h-3.5 overflow-hidden border border-white/8 p-[2px]">
+              <div 
+                [style.width.%]="totalQuestionsCount() > 0 ? (getFilledCellsCount() / totalQuestionsCount()) * 100 : 0"
+                class="h-full bg-[linear-gradient(90deg,_var(--color-jeopardy-accent),_var(--color-jeopardy-gold))] rounded-full transition-all duration-500">
+              </div>
+            </div>
+            <span class="text-sm font-black text-white shrink-0">
+              {{ getFilledCellsCount() }} / {{ totalQuestionsCount() }} <span class="text-white/45 font-bold text-xs">Fragen</span>
+            </span>
+          </div>
+        </div>
+      } @else {
+        <!-- Was letzte Preis? Summary & Add Product Card -->
+        <div class="md:col-span-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 bg-emerald-500/10 border border-emerald-400/20 rounded-2xl">
+          <div class="flex flex-col gap-1.5 flex-1">
+            <span class="text-xs font-bold text-emerald-300/80 uppercase tracking-widest">Ausfüll-Status</span>
+            <div class="flex items-center gap-3">
+              <div class="flex-1 bg-black/35 rounded-full h-3.5 overflow-hidden border border-white/8 p-[2px]">
+                <div
+                  [style.width.%]="priceItems().length > 0 ? (getFilledPriceItemsCount() / priceItems().length) * 100 : 0"
+                  class="h-full bg-gradient-to-r from-emerald-500 to-jeopardy-gold rounded-full transition-all duration-500">
+                </div>
+              </div>
+              <span class="text-sm font-black text-white shrink-0">
+                {{ getFilledPriceItemsCount() }} / {{ priceItems().length }} <span class="text-white/45 font-bold text-xs">Produkte</span>
+              </span>
             </div>
           </div>
-          <span class="text-sm font-black text-white shrink-0">
-            {{ getFilledCellsCount() }} / {{ totalQuestionsCount() }} <span class="text-white/45 font-bold text-xs">Fragen</span>
-          </span>
+          <button
+            type="button"
+            (click)="addPriceItem()"
+            [disabled]="priceItems().length >= 30"
+            class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 font-black text-xs rounded-xl transition-all cursor-pointer shrink-0 flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20">
+            <span>+ Produkt hinzufügen</span>
+          </button>
         </div>
-      </div>
+      }
 
     </div>
 
-    <!-- Point Distribution Config Card -->
-    <div class="glass-surface border border-white/10 p-6 rounded-3xl flex flex-col gap-4 shadow-[0_15px_30px_rgba(0,0,0,0.55)] quiz-card quiz-card-hover">
+    @if (gameMode() === 'jeopardy') {
+      <!-- Point Distribution Config Card -->
+      <div class="glass-surface border border-white/10 p-6 rounded-3xl flex flex-col gap-4 shadow-[0_15px_30px_rgba(0,0,0,0.55)] quiz-card quiz-card-hover">
       <div>
         <h4 class="text-sm font-black text-white uppercase tracking-wider">Fragewerte anpassen ($)</h4>
         <p class="text-xs text-white/55 mt-1">
@@ -156,7 +213,7 @@
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4">
         @for (count of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].slice(0, numQuestions()); track count; let idx = $index) {
           <div class="flex flex-col gap-1.5">
-            <span class="block text-[10px] font-bold text-white/60 uppercase tracking-widest text-center">Reihe {{ idx + 1 }}</span>
+            <span class="block text-[0.625rem] font-bold text-white/60 uppercase tracking-widest text-center">Reihe {{ idx + 1 }}</span>
             <div class="flex items-center bg-jeopardy-blue/35 border border-white/12 hover:border-white/25 rounded-xl px-3 py-1.5 transition-all duration-200 glow-input-focus">
               <input 
                 #valInput
@@ -174,6 +231,7 @@
         }
       </div>
     </div>
+    }
 
     <!-- Error Banner -->
     @if (errorMessage()) {
@@ -185,6 +243,91 @@
       </div>
     }
 
+    @if (gameMode() === 'was_letzte_preis') {
+      <!-- WAS LETZTE PREIS? PRODUCT LIST -->
+      <div
+        cdkDropList
+        (cdkDropListDropped)="onDropPriceItems($event)"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        @for (item of priceItems(); track $index; let idx = $index) {
+          @let filled = isPriceItemFilled(item);
+          <div
+            cdkDrag
+            (click)="openPriceItemModal(idx)"
+            [class]="'glass-surface rounded-2xl border p-4 flex flex-col gap-3 cursor-pointer transition-all duration-200 hover:scale-[1.01] relative group ' +
+                     (filled ? 'border-emerald-400/40 bg-emerald-500/[0.05] hover:border-emerald-400/70' : 'border-white/10 border-dashed hover:border-white/25')">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span cdkDragHandle (click)="$event.stopPropagation()" class="cursor-grab active:cursor-grabbing text-white/30 hover:text-white/70 p-1" title="Reihenfolge verschieben">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16"></path>
+                  </svg>
+                </span>
+                <span class="text-[0.6875rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-white/80">
+                  Runde {{ idx + 1 }}
+                </span>
+                @if (item.platform) {
+                  <span class="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                    {{ item.platform }}
+                  </span>
+                }
+              </div>
+              @if (priceItems().length > 1) {
+                <button
+                  type="button"
+                  (click)="removePriceItem(idx, $event)"
+                  class="p-1.5 text-white/30 hover:text-red-400 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                  title="Produkt entfernen">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              }
+            </div>
+
+            <div class="flex gap-3 items-start">
+              @if (item.image) {
+                <img [src]="item.image" alt="Produktvorschau" class="w-20 h-20 rounded-xl object-cover border border-white/10 shrink-0 bg-black/40" />
+              } @else {
+                <div class="w-20 h-20 rounded-xl border border-dashed border-white/15 bg-black/30 flex items-center justify-center text-2xl text-white/25 shrink-0">
+                  🖼️
+                </div>
+              }
+              <div class="flex-1 min-w-0 flex flex-col gap-1">
+                <h4 class="text-sm font-black text-white line-clamp-2">
+                  {{ item.text || 'Unbenanntes Produkt (klicken zum Bearbeiten)' }}
+                </h4>
+                @if (item.description) {
+                  <p class="text-[0.6875rem] text-white/50 line-clamp-2">{{ item.description }}</p>
+                }
+                <div class="flex items-center gap-2 mt-1">
+                  <span [class]="'text-sm font-black ' + (item.value > 0 ? 'text-jeopardy-gold' : 'text-white/30')">
+                    {{ item.value > 0 ? formatEur(item.value) : 'Preis fehlt' }}
+                  </span>
+                  @if (item.isNegotiable) {
+                    <span class="text-[0.5625rem] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">VB</span>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+
+        @if (priceItems().length < 30) {
+          <button
+            type="button"
+            (click)="addPriceItem()"
+            class="rounded-2xl border border-dashed border-white/15 hover:border-emerald-400/60 bg-white/[0.02] hover:bg-emerald-500/[0.05] p-6 flex flex-col items-center justify-center gap-2 min-h-[148px] cursor-pointer transition-all group">
+            <div class="w-10 h-10 rounded-full bg-emerald-500/15 group-hover:bg-emerald-500/25 flex items-center justify-center text-emerald-300">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
+              </svg>
+            </div>
+            <span class="text-xs font-bold text-white/60 group-hover:text-white uppercase tracking-wider">Weiteres Produkt hinzufügen</span>
+          </button>
+        }
+      </div>
+    } @else {
     <!-- Dynamic Board Grid with Horizontal Scroll Protection -->
     <div class="w-full overflow-x-auto p-2 pb-3 scrollbar-thin">
       <div 
@@ -256,7 +399,7 @@
                   @if (filled) {
                     <!-- Green check dot -->
                     <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400/50"></span>
-                    <span class="text-[9px] text-white/60 font-semibold truncate max-w-[90%] px-1 flex items-center justify-center gap-1">
+                    <span class="text-[0.5625rem] text-white/60 font-semibold truncate max-w-[90%] px-1 flex items-center justify-center gap-1">
                       @if (q.image) {
                         <span title="Bild vorhanden">🖼️</span>
                       }
@@ -266,7 +409,7 @@
                       <span>Ausgefüllt</span>
                     </span>
                   } @else {
-                    <span class="text-[9px] text-white/30 font-bold uppercase tracking-wider">Muster</span>
+                    <span class="text-[0.5625rem] text-white/30 font-bold uppercase tracking-wider">Muster</span>
                   }
                 </button>
               }
@@ -292,8 +435,257 @@
 
       </div>
     </div>
+    }
 
   </div>
+
+  <!-- WAS LETZTE PREIS? PRODUCT EDITOR OVERLAY MODAL -->
+  @if (activePriceIndex() !== null) {
+    <div
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="price-editor-modal-title">
+
+      <div
+        (click)="closePriceItemModal()"
+        class="absolute inset-0 bg-black/80 backdrop-blur-md transition-opacity z-40">
+      </div>
+
+      <div class="relative max-w-xl w-full max-h-[90vh] glass-surface border border-white/15 rounded-3xl shadow-2xl p-6 md:p-8 flex flex-col gap-5 z-50 animate-scale-up">
+        <div class="flex justify-between items-center pb-4 border-b border-white/10">
+          <div>
+            <span class="text-[0.625rem] font-bold text-emerald-400 uppercase tracking-widest">
+              Was letzte Preis? • Produkt {{ activePriceIndex()! + 1 }}
+            </span>
+            <h3 id="price-editor-modal-title" class="text-xl font-black text-white mt-1">
+              Produkt / Inserat bearbeiten
+            </h3>
+          </div>
+          <button
+            type="button"
+            (click)="closePriceItemModal()"
+            aria-label="Modal schließen"
+            class="p-2 text-white/45 hover:text-white transition-colors cursor-pointer rounded-lg hover:bg-white/10">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-4 overflow-y-auto pr-2 min-h-0 scrollbar-thin">
+          @if (modalTextError()) {
+            <div role="alert" class="bg-red-500/12 border border-red-500/30 text-red-400 px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+              <span>⚠️ {{ modalTextError() }}</span>
+            </div>
+          }
+
+          <!-- Title with product autocomplete -->
+          <div
+            #suggestBox
+            class="relative flex flex-col gap-1.5"
+            (keydown)="onSuggestKeydown($event)"
+            (focusout)="onSuggestFocusOut($event, suggestBox)">
+            <app-input
+              label="Produkttitel / Inserat-Überschrift *"
+              placeholder="Tippe einen Produktnamen, z.B. iPhone 13, PlayStation 5 ..."
+              [value]="modalQuestionText()"
+              (valueChange)="onPriceTitleChange($event)"
+              [maxLength]="160">
+            </app-input>
+
+            <div class="flex items-center gap-2 min-h-[1rem] text-[0.6875rem]">
+              @if (suggestLoading()) {
+                <span class="inline-block w-3 h-3 rounded-full border-2 border-white/15 border-t-emerald-400 animate-spin"></span>
+                <span class="text-white/45">Suche Produkte ...</span>
+              } @else if (suggestApplied()) {
+                <span class="text-emerald-400 font-semibold">✓ {{ suggestApplied() }}</span>
+              } @else if (suggestError()) {
+                <span class="text-amber-400/90">{{ suggestError() }}</span>
+              } @else {
+                <span class="text-white/35">Ab 3 Zeichen erscheinen Vorschläge – Werte lassen sich danach frei anpassen.</span>
+              }
+            </div>
+
+            @if (suggestOpen() && suggestions().length > 0) {
+              <ul
+                role="listbox"
+                aria-label="Produktvorschläge"
+                class="absolute left-0 right-0 top-[4.75rem] z-30 max-h-72 overflow-y-auto scrollbar-thin rounded-2xl border border-white/15 bg-[#07102e] shadow-2xl shadow-black/60 p-1.5 animate-fade-in">
+                @for (s of suggestions(); track $index) {
+                  <li
+                    role="option"
+                    [attr.aria-selected]="suggestIndex() === $index"
+                    (mousedown)="$event.preventDefault(); pickSuggestion(s)"
+                    (mouseenter)="suggestIndex.set($index)"
+                    [class]="'flex items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer transition-colors ' +
+                             (suggestIndex() === $index ? 'bg-jeopardy-accent/25' : 'hover:bg-white/5')">
+                    <div class="w-11 h-11 shrink-0 rounded-lg bg-white/5 border border-white/10 overflow-hidden flex items-center justify-center text-lg">
+                      @if (s.imageUrl) {
+                        <img [src]="s.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" class="w-full h-full object-cover" />
+                      } @else {
+                        <span aria-hidden="true">🏷️</span>
+                      }
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs font-bold text-white truncate">{{ s.title }}</div>
+                      <div class="text-[0.625rem] text-white/50 truncate">{{ s.category }} • {{ s.condition }}@if (s.location) { • {{ s.location }} }</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      @if (s.price !== null) {
+                        <div class="text-xs font-black text-jeopardy-gold">{{ formatEur(s.price) }}</div>
+                      }
+                      <div class="text-[0.5625rem] font-bold uppercase tracking-wider text-white/35">{{ s.source === 'demo' ? 'Demo' : 'eBay' }}</div>
+                    </div>
+                  </li>
+                }
+                <li class="px-2.5 pt-1.5 pb-1 text-[0.5625rem] text-white/30">
+                  @if (suggestProvider() === 'demo') { Demo-Daten (nur Entwicklung) } @else { Quelle: eBay · Marktpreise zur Orientierung }
+                </li>
+              </ul>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div class="flex flex-col gap-1.5">
+              <label class="block text-xs font-bold text-white/70 uppercase tracking-widest">
+                Echter Preis in € *
+              </label>
+              <div class="flex items-center bg-jeopardy-blue/25 border border-white/15 focus-within:border-emerald-400 rounded-xl px-3.5 py-2.5">
+                <input
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="0.5"
+                  placeholder="z.B. 149.99"
+                  [value]="modalPriceValue()"
+                  (input)="modalPriceValue.set($any($event.target).value)"
+                  class="w-full bg-transparent text-white font-black text-base outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                <span class="text-jeopardy-gold font-black text-base ml-2">€</span>
+              </div>
+            </div>
+
+            <label class="flex items-center gap-2.5 p-3 bg-black/30 border border-white/10 rounded-xl cursor-pointer select-none h-[46px]">
+              <input
+                type="checkbox"
+                [checked]="modalPriceNegotiable()"
+                (change)="modalPriceNegotiable.set($any($event.target).checked)"
+                class="w-4 h-4 rounded border-white/10 bg-black/40 text-emerald-400 focus:ring-emerald-400" />
+              <span class="text-xs font-bold text-white/80">Als „VB“ (Verhandlungsbasis) markieren</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1.5">
+              <label for="price-category" class="block text-xs font-bold text-white/70 uppercase tracking-widest">Kategorie</label>
+              <select id="price-category" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:bg-jeopardy-blue/45 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-4 py-3 rounded-xl text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="modalPriceCategory()" (change)="modalPriceCategory.set($any($event.target).value)">
+                <option value="">Kategorie wählen ...</option>
+                @for (c of productCategories; track c) {
+                  <option [value]="c" [selected]="c === modalPriceCategory()">{{ c }}</option>
+                }
+              </select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="price-platform" class="block text-xs font-bold text-white/70 uppercase tracking-widest">Plattform / Typ</label>
+              <select id="price-platform" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:bg-jeopardy-blue/45 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-4 py-3 rounded-xl text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="modalPricePlatform()" (change)="modalPricePlatform.set($any($event.target).value)">
+                @for (o of platformOptions(); track o) {
+                  <option [value]="o" [selected]="o === modalPricePlatform()">{{ o }}</option>
+                }
+              </select>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="price-condition" class="block text-xs font-bold text-white/70 uppercase tracking-widest">Zustand</label>
+              <select id="price-condition" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:bg-jeopardy-blue/45 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-4 py-3 rounded-xl text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="modalPriceCondition()" (change)="modalPriceCondition.set($any($event.target).value)">
+                @for (o of conditionOptions(); track o) {
+                  <option [value]="o" [selected]="o === modalPriceCondition()">{{ o }}</option>
+                }
+              </select>
+            </div>
+            <app-input
+              label="Ort (optional)"
+              placeholder="z.B. Berlin"
+              [(value)]="modalPriceLocation"
+              [maxLength]="50">
+            </app-input>
+          </div>
+
+          <app-input
+            label="Beschreibung / Inserat-Text (optional)"
+            placeholder="z.B. Nur Abholung, keine Rücknahme, Kenner wissen Bescheid..."
+            type="textarea"
+            [rows]="3"
+            [(value)]="modalPriceDescription"
+            [maxLength]="400">
+          </app-input>
+
+          <!-- Product Image Upload -->
+          <div class="flex flex-col gap-1.5">
+            <span class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1">
+              Produktbild (empfohlen)
+            </span>
+            @if (suggestImageLoading()) {
+              <div class="flex items-center gap-2 text-[0.6875rem] text-white/50 py-2">
+                <span class="inline-block w-3 h-3 rounded-full border-2 border-white/15 border-t-emerald-400 animate-spin"></span>
+                Produktbild wird geladen ...
+              </div>
+            }
+            @if (modalImage()) {
+              <div class="relative group rounded-2xl overflow-hidden border border-white/10 bg-black/40 p-2 flex items-center justify-center min-h-[120px] max-h-[260px]">
+                <app-pixelated-image
+                  [src]="modalImage()"
+                  [pixelate]="modalPixelate()"
+                  [strength]="modalPixelateStrength()"
+                  [zoom]="modalZoom()"
+                  [rotation]="modalRotation()"
+                  customClass="max-h-[240px] w-auto object-contain rounded-xl">
+                </app-pixelated-image>
+                <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+                  <button
+                    type="button"
+                    (click)="removeModalImage()"
+                    class="p-3 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-lg cursor-pointer"
+                    title="Bild entfernen">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <label class="flex flex-col items-center justify-center border-2 border-dashed border-white/10 hover:border-emerald-400/50 rounded-2xl p-4 cursor-pointer bg-white/[0.01] hover:bg-white/[0.03] transition-all group">
+                <input
+                  type="file"
+                  class="hidden"
+                  accept="image/png, image/jpeg, image/jpg, image/webp, image/gif"
+                  (change)="onFileSelected($event)" />
+                <span class="text-xs font-bold text-white/60 group-hover:text-white">Produktbild auswählen</span>
+                <span class="text-[0.5625rem] text-white/40 mt-1 uppercase tracking-wider">PNG, JPEG, WEBP oder GIF (max. 5 MB)</span>
+              </label>
+            }
+            @if (imageError()) {
+              <span class="text-xs font-semibold text-red-400">{{ imageError() }}</span>
+            }
+          </div>
+
+          <app-input
+            label="Auflösungs-Notiz / Quelle (erst nach Auflösung sichtbar)"
+            placeholder="z.B. Echtes Kleinanzeigen-Inserat von 2026"
+            [(value)]="modalAnswerText"
+            [maxLength]="150">
+          </app-input>
+        </div>
+
+        <div class="flex gap-3 justify-end border-t border-white/5 pt-4">
+          <app-button variant="ghost" size="md" (click)="closePriceItemModal()">
+            Abbrechen
+          </app-button>
+          <app-button variant="primary" size="md" (click)="savePriceItemModal()">
+            Speichern
+          </app-button>
+        </div>
+      </div>
+    </div>
+  }
 
   <!-- QUESTION EDITOR OVERLAY MODAL -->
   @if (activeCell(); as cell) {
@@ -318,7 +710,7 @@
         <!-- Header -->
         <div class="flex justify-between items-center pb-4 border-b border-white/10">
           <div>
-            <span class="text-[10px] font-bold text-jeopardy-accent uppercase tracking-widest">
+            <span class="text-[0.625rem] font-bold text-jeopardy-accent uppercase tracking-widest">
               {{ activeCatName }} • Fragewert: {{ activeValue }} $
             </span>
             <h3 id="quiz-editor-modal-title" class="text-xl font-black text-white mt-1">
@@ -417,7 +809,7 @@
 
                   <!-- Reduce Pixelation settings -->
                   <div class="flex flex-col gap-2 pt-2 border-t border-white/5 mt-1">
-                    <label class="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-white/70 select-none">
+                    <label class="flex items-center gap-2 cursor-pointer text-[0.6875rem] font-semibold text-white/70 select-none">
                       <input 
                         type="checkbox" 
                         [checked]="modalReducePixelation()" 
@@ -447,7 +839,7 @@
 
               <!-- Zoom & Rotation Controls -->
               <div class="flex flex-col gap-2.5 p-3 bg-white/[0.02] border border-white/5 rounded-xl mt-2">
-                <span class="block text-[10px] font-bold text-white/40 uppercase tracking-widest border-b border-white/5 pb-1 mb-1">
+                <span class="block text-[0.625rem] font-bold text-white/40 uppercase tracking-widest border-b border-white/5 pb-1 mb-1">
                   Bild-Transformationen
                 </span>
 
@@ -495,7 +887,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                 </svg>
                 <span class="text-xs font-bold text-white/60 group-hover:text-white transition-colors">Bild auswählen</span>
-                <span class="text-[9px] text-white/40 mt-1 uppercase tracking-wider">Erlaubt: PNG, JPEG, WEBP, GIF (max. 5MB)</span>
+                <span class="text-[0.5625rem] text-white/40 mt-1 uppercase tracking-wider">Erlaubt: PNG, JPEG, WEBP, GIF (max. 5MB)</span>
               </label>
             }
 
@@ -537,7 +929,7 @@
 
                   <div class="flex-1 min-w-0">
                     <span class="block text-xs font-bold text-white truncate font-sans">Audiodatei geladen</span>
-                    <span class="block text-[10px] text-white/45 font-mono mt-0.5">
+                    <span class="block text-[0.625rem] text-white/45 font-mono mt-0.5">
                       Dauer: {{ modalAudioDuration().toFixed(1) }}s • Trim: {{ modalAudioStart().toFixed(1) }}s - {{ modalAudioEnd().toFixed(1) }}s
                     </span>
                   </div>
@@ -620,7 +1012,7 @@
                       {{ modalAudioPitch() > 0 ? '+' : '' }}{{ modalAudioPitch() }}
                     </span>
                   </div>
-                  <span class="text-[9px] text-white/35 uppercase tracking-wider block ml-16 font-sans">
+                  <span class="text-[0.5625rem] text-white/35 uppercase tracking-wider block ml-16 font-sans">
                     Verändere Tempo und Tonhöhe getrennt (z. B. für "Errate den Sound"-Effekte).
                   </span>
                 </div>
@@ -640,7 +1032,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
                 </svg>
                 <span class="text-xs font-bold text-white/60 group-hover:text-white transition-colors font-sans">Sound auswählen</span>
-                <span class="text-[9px] text-white/40 mt-1 uppercase tracking-wider font-sans">Erlaubt: MP3 (max. 10MB, Ausschnitt max. 10s)</span>
+                <span class="text-[0.5625rem] text-white/40 mt-1 uppercase tracking-wider font-sans">Erlaubt: MP3 (max. 10MB, Ausschnitt max. 10s)</span>
               </label>
             }
 

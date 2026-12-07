@@ -35,6 +35,7 @@ async function initDatabaseInstance() {
       user_email TEXT NOT NULL,
       categories TEXT NOT NULL,
       icon TEXT DEFAULT '📝',
+      game_mode TEXT NOT NULL DEFAULT 'jeopardy',
       is_complete INTEGER DEFAULT 0,
       is_public INTEGER DEFAULT 0,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -54,6 +55,7 @@ async function initDatabaseInstance() {
     CREATE TABLE IF NOT EXISTS lobby_creations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       room_code TEXT NOT NULL,
+      game_mode TEXT NOT NULL DEFAULT 'jeopardy',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -72,7 +74,9 @@ async function initDatabaseInstance() {
     'ALTER TABLE users ADD COLUMN last_login_at DATETIME',
     'ALTER TABLE quizzes ADD COLUMN updated_at DATETIME',
     'ALTER TABLE quizzes ADD COLUMN is_public INTEGER DEFAULT 0',
-    "ALTER TABLE quizzes ADD COLUMN icon TEXT DEFAULT '📝'"
+    "ALTER TABLE quizzes ADD COLUMN icon TEXT DEFAULT '📝'",
+    "ALTER TABLE quizzes ADD COLUMN game_mode TEXT NOT NULL DEFAULT 'jeopardy'",
+    "ALTER TABLE lobby_creations ADD COLUMN game_mode TEXT NOT NULL DEFAULT 'jeopardy'"
   ];
 
   for (const sql of migrations) {
@@ -90,6 +94,7 @@ async function initDatabaseInstance() {
   await instance.exec(`
     CREATE INDEX IF NOT EXISTS idx_quizzes_user_email ON quizzes(user_email);
     CREATE INDEX IF NOT EXISTS idx_quizzes_community ON quizzes(is_public, is_complete, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_quizzes_game_mode ON quizzes(game_mode);
     CREATE INDEX IF NOT EXISTS idx_request_logs_created_at ON request_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_lobby_creations_created_at ON lobby_creations(created_at);
     CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
@@ -757,21 +762,189 @@ async function seedDefaultQuizzes(db) {
           ]
         }
       ]
+    },
+    {
+      id: 'ai-wlp-kleinanzeigen',
+      name: 'Skurrile Kleinanzeigen 🏷️',
+      icon: '🏷️',
+      gameMode: 'was_letzte_preis',
+      categories: [
+        {
+          name: 'Produkte',
+          questions: [
+            {
+              text: 'Originalgetreue Nachbildung des Eiffelturms aus 14.000 Zahnstochern',
+              description: 'In 200 Stunden liebevoll zusammengeklebt, ca. 1,40 m hoch. Nur Abholung, steht etwas schief.',
+              platform: 'Kleinanzeigen',
+              condition: 'Eigenbau',
+              location: 'Köln',
+              isNegotiable: true,
+              value: 450,
+              answer: 'Inseratspreis eines echten Hobby-Bastlers (450 € VB)'
+            },
+            {
+              text: 'Angebissenes Toastbrot in Form von einem Fisch (sammlerwert)',
+              description: 'Heute Morgen beim Frühstück entdeckt. Unikat! Vakuumverpackt für Sammler und Kunstliebhaber.',
+              platform: 'Kleinanzeigen',
+              condition: 'Gebraucht',
+              location: 'Berlin',
+              isNegotiable: false,
+              value: 99,
+              answer: 'Typischer Scherz- oder Mondpreis auf Kleinanzeigen (99 € Festpreis)'
+            },
+            {
+              text: 'Vollständig erhaltene Diddl-Block-Sammlung (ca. 350 Blätter, 1999–2004)',
+              description: 'Alle Blätter im Ordner, teilweise sogar noch mit Duft! Aus tierfreiem Nichtraucherhaushalt.',
+              platform: 'Kleinanzeigen',
+              condition: 'Sehr gut',
+              location: 'Hamburg',
+              isNegotiable: true,
+              value: 85,
+              answer: 'Nostalgie-Sammlung aus den frühen 2000ern (85 € VB)'
+            },
+            {
+              text: 'Defekter Gaming-PC von 2012 ("Für Bastler, startet nicht mehr")',
+              description: 'Ohne Festplatte, Grafikkarte fehlt, Lüfter klappert. "Kenner wissen, was der wert ist! Keine letzte Preis Anfragen."',
+              platform: 'Kleinanzeigen',
+              condition: 'Defekt',
+              location: 'Dortmund',
+              isNegotiable: false,
+              value: 320,
+              answer: 'Klassisch überteuerter Bastler-PC (320 €)'
+            },
+            {
+              text: 'Lebensgroße Pappfigur von David Hasselhoff (90er Jahre Original)',
+              description: 'Leichte Knickspuren am linken Knie, stand 15 Jahre im Partykeller. Absoluter Hingucker!',
+              platform: 'Kleinanzeigen',
+              condition: 'Gebraucht',
+              location: 'München',
+              isNegotiable: true,
+              value: 65,
+              answer: 'Vintage-Deko-Fundstück (65 € VB)'
+            },
+            {
+              text: 'Massiver Eichen-Stammtisch (4 Meter) mit 10 Bierkrügen inklusive',
+              description: 'Wiegt ca. 220 kg, muss aus dem 3. Stock ohne Aufzug selbst heruntergetragen werden.',
+              platform: 'Kleinanzeigen',
+              condition: 'Gebraucht',
+              location: 'Stuttgart',
+              isNegotiable: true,
+              value: 280,
+              answer: 'Günstig wegen Selbstabholung im 3. Stock (280 € VB)'
+            },
+            {
+              text: 'Ungeöffnete Coca-Cola Dose von der Fußball-WM 1998 (Sammlerstück)',
+              description: 'Inhalt vermutlich nicht mehr genießbar, aber perfekt für die Vitrine. Kein Versand ins Ausland.',
+              platform: 'eBay',
+              condition: 'Neu / OVP',
+              location: 'Frankfurt',
+              isNegotiable: false,
+              value: 39,
+              answer: 'Kleines Retro-Sammlerobjekt (39 €)'
+            }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'ai-wlp-snob',
+      name: 'Luxus & Snob Edition 💎',
+      icon: '💎',
+      gameMode: 'was_letzte_preis',
+      categories: [
+        {
+          name: 'Produkte',
+          questions: [
+            {
+              text: 'Designer-Büroklammer aus 18-karätigem Gelbgold (Prada)',
+              description: 'Minimalistischer Geldschein-Clip in Form einer klassischen Büroklammer mit eingraviertem Logo.',
+              platform: 'Luxus-Shop',
+              condition: 'Neu',
+              location: 'Mailand',
+              isNegotiable: false,
+              value: 185,
+              answer: 'Berühmte Prada-Büroklammer (~185 €)'
+            },
+            {
+              text: 'Balenciaga "Trash Pouch" – Lederbeutel im Look eines blauen Müllsacks',
+              description: 'Aus geschmeidigem Kalbsleder gefertigt, mit Kordelzug. Runway-Piece für höchste Ansprüche.',
+              platform: 'Luxus-Shop',
+              condition: 'Neu',
+              location: 'Paris',
+              isNegotiable: false,
+              value: 1450,
+              answer: 'Echter Designer-Ladenpreis (1.450 €)'
+            },
+            {
+              text: 'Supreme-Ziegelstein (Original Roter Tonziegel mit Logo-Prägung)',
+              description: 'Streng limitiertes Accessoire aus der Herbst/Winter-Kollektion. 100 % echter Backstein.',
+              platform: 'Reseller',
+              condition: 'Neu / OVP',
+              location: 'New York',
+              isNegotiable: false,
+              value: 240,
+              answer: 'Reseller-Marktwert für den Kult-Backstein (ca. 240 €)'
+            },
+            {
+              text: 'High-End Audiophiles Ethernet-Kabel (1,5 Meter, "AudioQuest Diamond")',
+              description: 'Massive Silberleiter und Carbon-Abschirmung für "kristallklare digitale Datenübertragung".',
+              platform: 'HiFi-Shop',
+              condition: 'Neu',
+              location: 'Online',
+              isNegotiable: false,
+              value: 1299,
+              answer: 'Echter Listenpreis für 1,5 m LAN-Kabel (1.299 €)'
+            },
+            {
+              text: 'Tiffany & Co. Konservendose aus Sterling-Silber (Stiftehalter)',
+              description: 'Handgefertigte Dose aus 925er Sterling-Silber, inspiriert von Alltagsgegenständen.',
+              platform: 'Luxus-Shop',
+              condition: 'Neu',
+              location: 'London',
+              isNegotiable: false,
+              value: 1150,
+              answer: 'Tiffany "Everyday Objects" Blechdose aus Silber (1.150 €)'
+            },
+            {
+              text: 'Apple Mac Pro Rollen-Kit (4 Edelstahl-Rollen für den PC-Tower)',
+              description: 'Speziell gefertigte Edelstahl- und Gummiräder zum leichten Verschieben des Mac Pro.',
+              platform: 'Apple Store',
+              condition: 'Neu',
+              location: 'Online',
+              isNegotiable: false,
+              value: 849,
+              answer: 'Offizieller Apple-Shop-Preis für 4 Rollen (849 €)'
+            },
+            {
+              text: 'Kopi Luwak "Katzenkaffee" Geschenkbox (250g ganze Bohnen)',
+              description: 'Einer der teuersten Kaffees der Welt aus Indonesien, handverlesen und schonend geröstet.',
+              platform: 'Feinkost',
+              condition: 'Neu',
+              location: 'Online',
+              isNegotiable: false,
+              value: 149,
+              answer: 'Luxus-Kaffeebohnen für 250g (ca. 149 €)'
+            }
+          ]
+        }
+      ]
     }
   ];
 
   for (const q of quizzes) {
     const categoriesJson = JSON.stringify(q.categories);
+    const gameMode = q.gameMode || 'jeopardy';
     await db.run(`
-      INSERT INTO quizzes (id, name, user_email, categories, icon, is_complete, is_public)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO quizzes (id, name, user_email, categories, icon, game_mode, is_complete, is_public)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET 
         name=excluded.name, 
         categories=excluded.categories, 
         icon=excluded.icon,
+        game_mode=excluded.game_mode,
         is_complete=excluded.is_complete, 
         is_public=excluded.is_public
-    `, [q.id, q.name, aiEmail, categoriesJson, '🌐', 1, 1]);
+    `, [q.id, q.name, aiEmail, categoriesJson, '🌐', gameMode, 1, 1]);
   }
 
   // Clean up any AI-seeded quizzes that are no longer present in the seed list

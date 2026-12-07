@@ -1,4 +1,4 @@
-<div class="studio-stage min-h-screen w-full flex flex-col justify-between p-4 md:p-6 relative overflow-x-hidden">
+<div class="studio-stage min-h-screen w-full flex flex-col justify-between p-2.5 sm:p-4 lg:p-5 xl:p-6 relative overflow-x-hidden">
   <!-- Ambient Studio Spotlights -->
   <div class="studio-orb studio-orb-blue" aria-hidden="true"></div>
   <div class="studio-orb studio-orb-gold" aria-hidden="true"></div>
@@ -23,8 +23,8 @@
     </div>
   }
 
-  <!-- Top Utility Bar (in flow so it never overlaps cards on mobile) -->
-  <header class="w-full max-w-5xl mx-auto flex justify-end items-center gap-3 z-40 pb-4">
+  <!-- Top Right Utility & Auth Bar -->
+  <header class="w-full max-w-[90rem] 2xl:max-w-[105rem] mx-auto flex flex-wrap justify-end items-center gap-2.5 z-40 pb-2 px-1">
     <app-audio-settings></app-audio-settings>
     @let user = authService.currentUser();
     @if (user) {
@@ -44,7 +44,7 @@
         <button
           type="button"
           (click)="onLogout()"
-          class="text-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-full px-2.5 py-1 font-bold uppercase tracking-wider transition-all cursor-pointer">
+          class="text-[0.625rem] bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-full px-2.5 py-1 font-bold uppercase tracking-wider transition-all cursor-pointer">
           Abmelden
         </button>
       </div>
@@ -67,87 +67,81 @@
   </header>
 
   <!-- Main Centered Content Wrapper -->
-  <div class="flex-1 w-full flex items-center justify-center relative z-10 py-2">
+  <div class="flex-1 w-full flex items-center justify-center relative z-10 py-1">
 
-  <!-- 1. DISCONNECTED / SETUP STATE -->
+  <!-- 1. DISCONNECTED / SETUP STATE (Responsive Multi-Screen 2-Column Layout) -->
   @if (p2pService.connectionState() === 'disconnected' || p2pService.connectionState() === 'error') {
-    <div class="max-w-2xl w-full glass-surface rounded-3xl p-6 md:p-10 flex flex-col gap-8 animate-scale-in">
+    <div class="w-full max-w-[90rem] 2xl:max-w-[105rem] glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 xl:p-8 flex flex-col gap-5 xl:gap-6 animate-scale-in">
 
-      <!-- Logo Section -->
-      <div class="flex flex-col items-center gap-2">
-        <app-logo size="lg" [clickable]="false"></app-logo>
-        <p class="text-sm text-white/55 text-center max-w-sm mt-2 leading-relaxed">
-          Das ultimative Quizduell für deinen Spieleabend. Tritt einem Raum bei oder hoste dein eigenes Spiel.
-        </p>
-      </div>
-
-      <!-- Mode Selector Tabs -->
-      <div role="tablist" class="flex p-1.5 bg-black/25 rounded-2xl border border-white/8">
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="activeTab() === 'join'"
-          (click)="selectTab('join')"
-          [class]="'flex-1 py-3 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
-                   (activeTab() === 'join' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
-          Spiel beitreten
-        </button>
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="activeTab() === 'host'"
-          (click)="selectTab('host')"
-          [class]="'flex-1 py-3 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
-                   (activeTab() === 'host' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
-          Spiel hosten
-        </button>
-      </div>
-
-      <!-- Common Profile Setup (3D Avatar, Name & Color) -->
-      <div class="flex flex-col gap-5 p-5 bg-black/20 border border-white/8 rounded-2xl shadow-inner">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">
-            1. 3D-Avatar &amp; Profil einrichten
-          </h3>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-jeopardy-gold/80 bg-jeopardy-gold/10 border border-jeopardy-gold/20 px-2.5 py-0.5 rounded-full">
-            Accessoire: {{ currentAccessoryLabel() }}
-          </span>
+      <!-- Top Header Strip: Dynamic Logo + Mode Selector -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-white/8 pb-4 xl:pb-5">
+        <div class="flex flex-col items-center md:items-start gap-1">
+          <app-logo size="md" [clickable]="false" [mode]="selectedGameMode()"></app-logo>
+          <p class="text-xs sm:text-sm text-white/55 text-center md:text-left leading-snug">
+            {{ selectedGameMode() === 'was_letzte_preis'
+              ? 'Die Schätzshow rund um skurrile Preise & Inserate — ohne Überbieten!'
+              : 'Das ultimative Quizduell für deinen Spieleabend. Beitreten oder eigenes Spiel hosten.' }}
+          </p>
         </div>
 
-        <div class="flex flex-col sm:flex-row items-center gap-7">
-          <!-- Left side: 3D Avatar Showcase & 4-Row Symmetrical Customizer (Accessory, Eyes, Mouth, Body) -->
-          <div class="relative w-[224px] h-[182px] flex items-center justify-between shrink-0 select-none"
+        <!-- Compact Game Mode Selector -->
+        <div class="flex flex-col gap-1.5 shrink-0 w-full md:w-[26.875rem] xl:w-[31.25rem]">
+          <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/45 text-center md:text-left">
+            Spielmodus wählen
+          </span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              (click)="selectGameMode('jeopardy')"
+              [class]="'p-2.5 sm:p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer flex items-center gap-3 ' +
+                       (selectedGameMode() === 'jeopardy'
+                         ? 'bg-jeopardy-accent/20 border-jeopardy-accent shadow-md shadow-jeopardy-accent/15'
+                         : 'bg-black/25 border-white/8 hover:border-white/20 hover:bg-white/[0.03]')">
+              <span class="text-xl shrink-0">⚡</span>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs sm:text-sm font-black text-white leading-tight">Jeopardy!</div>
+                <div class="text-[0.625rem] sm:text-[0.6875rem] text-white/50 leading-tight">Kategorien &amp; Buzzer</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              (click)="selectGameMode('was_letzte_preis')"
+              [class]="'p-2.5 sm:p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer flex items-center gap-3 ' +
+                       (selectedGameMode() === 'was_letzte_preis'
+                         ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15'
+                         : 'bg-black/25 border-white/8 hover:border-white/20 hover:bg-white/[0.03]')">
+              <span class="text-xl shrink-0">🏷️</span>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs sm:text-sm font-black text-white leading-tight">Was letzte Preis?</div>
+                <div class="text-[0.625rem] sm:text-[0.6875rem] text-white/50 leading-tight">Preise schätzen</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2-Column Main Body -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-7 items-stretch">
+
+        <!-- LEFT COLUMN: 3D-Avatar & Profil (no auth buttons here) -->
+        <div class="lg:col-span-5 xl:col-span-4 flex flex-col justify-between gap-4 p-4 sm:p-5 bg-black/20 border border-white/8 rounded-2xl shadow-inner">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">
+              1. 3D-Avatar &amp; Profil
+            </h3>
+            <span class="text-[0.625rem] font-bold uppercase tracking-wider text-jeopardy-gold/80 bg-jeopardy-gold/10 border border-jeopardy-gold/20 px-2.5 py-0.5 rounded-full">
+              {{ currentAccessoryLabel() }}
+            </span>
+          </div>
+
+          <!-- Avatar Showcase + labeled steppers -->
+          <div class="flex flex-col items-center gap-3 py-1"
                [style.--selected-color]="selectedColor()"
                [style.--selected-color-glow]="selectedColor() + '66'">
-            <!-- Left Column: Back Arrow Buttons (Accessory, Eyes, Mouth, Shape) -->
-            <div class="flex flex-col justify-between h-full py-1.5 z-10">
-              <button type="button" (click)="cycleAccessory(-1)" aria-label="Vorheriges Accessoire" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Accessoire / Hut ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M14 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleEyes(-1)" aria-label="Vorherige Augen" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Augen ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M14 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleMouth(-1)" aria-label="Vorheriger Mund" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Mund ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M14 18l-6-6 6-6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleBase(-1)" aria-label="Vorherige Körperform" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Körperform ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M14 18l-6-6 6-6" />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Center Column: Glowing 3D Pedestal Hexagon inside Wobbly Circle -->
-            <div class="relative w-40 h-40 flex items-center justify-center shrink-0">
+            <div class="relative w-36 sm:w-40 h-36 sm:h-40 flex items-center justify-center shrink-0 select-none">
               <div class="absolute inset-0 wobbly-circle border border-white/10 transition-all duration-500"></div>
-
-              <div class="relative w-[160px] h-[160px] flex items-center justify-center">
+              <div class="relative w-[9rem] sm:w-[10rem] h-[9rem] sm:h-[10rem] flex items-center justify-center">
                 <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full filter drop-shadow-[0_0_16px_var(--selected-color-glow)]" aria-hidden="true">
                   <path
                     d="M 50 6 A 6 6 0 0 1 55 8.9 L 85 26.2 A 6 6 0 0 1 88 31.4 L 88 68.6 A 6 6 0 0 1 85 73.8 L 55 91.1 A 6 6 0 0 1 45 91.1 L 15 73.8 A 6 6 0 0 1 12 68.6 L 12 31.4 A 6 6 0 0 1 15 26.2 L 45 8.9 A 6 6 0 0 1 50 6 Z"
@@ -157,49 +151,56 @@
                     stroke-opacity="0.35"
                   />
                 </svg>
-
-                <!-- Glowing 3D Stage Pedestal -->
                 <div class="avatar-pedestal absolute bottom-5 w-24 h-6 rounded-full blur-sm pointer-events-none"></div>
-
-                <!-- 3D Avatar Preview -->
-                <div class="relative z-10 flex items-center justify-center w-[112px] h-[112px]" [class.avatar-pop]="avatarPop()">
+                <div class="relative z-10 flex items-center justify-center w-[7.75rem] h-[7.75rem]" [class.avatar-pop]="avatarPop()">
                   <app-avatar
                     [color]="selectedColor()"
                     [avatar]="selectedAvatar()"
                     [name]="playerName()"
-                    [size]="112"
+                    [size]="124"
                   ></app-avatar>
                 </div>
               </div>
             </div>
 
-            <!-- Right Column: Forward Arrow Buttons (Accessory, Eyes, Mouth, Shape) -->
-            <div class="flex flex-col justify-between h-full py-1.5 z-10">
-              <button type="button" (click)="cycleAccessory(1)" aria-label="Nächstes Accessoire" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Accessoire / Hut ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M10 6l6 6-6 6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleEyes(1)" aria-label="Nächste Augen" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Augen ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M10 6l6 6-6 6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleMouth(1)" aria-label="Nächster Mund" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Mund ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M10 6l6 6-6 6" />
-                </svg>
-              </button>
-              <button type="button" (click)="cycleBase(1)" aria-label="Nächste Körperform" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Körperform ändern">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-                  <path d="M10 6l6 6-6 6" />
-                </svg>
-              </button>
+            <div class="grid grid-cols-2 gap-x-5 gap-y-1 w-full max-w-[19rem]">
+              <div class="avatar-stepper" title="Körperform ändern">
+                <button type="button" (click)="cycleBase(-1)" aria-label="Körper: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
+                <span class="avatar-stepper-label">
+                  <span class="avatar-stepper-name">Körper</span>
+                  <span class="avatar-stepper-count">{{ avatarBase() + 1 }}/8</span>
+                </span>
+                <button type="button" (click)="cycleBase(1)" aria-label="Körper: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
+              </div>
+              <div class="avatar-stepper" title="Augen ändern">
+                <button type="button" (click)="cycleEyes(-1)" aria-label="Augen: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
+                <span class="avatar-stepper-label">
+                  <span class="avatar-stepper-name">Augen</span>
+                  <span class="avatar-stepper-count">{{ avatarEyes() + 1 }}/12</span>
+                </span>
+                <button type="button" (click)="cycleEyes(1)" aria-label="Augen: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
+              </div>
+              <div class="avatar-stepper" title="Mund ändern">
+                <button type="button" (click)="cycleMouth(-1)" aria-label="Mund: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
+                <span class="avatar-stepper-label">
+                  <span class="avatar-stepper-name">Mund</span>
+                  <span class="avatar-stepper-count">{{ avatarMouth() + 1 }}/10</span>
+                </span>
+                <button type="button" (click)="cycleMouth(1)" aria-label="Mund: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
+              </div>
+              <div class="avatar-stepper" title="Accessoire / Hut ändern">
+                <button type="button" (click)="cycleAccessory(-1)" aria-label="Hut: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
+                <span class="avatar-stepper-label">
+                  <span class="avatar-stepper-name">Hut</span>
+                  <span class="avatar-stepper-count">{{ avatarAccessory() + 1 }}/8</span>
+                </span>
+                <button type="button" (click)="cycleAccessory(1)" aria-label="Hut: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
+              </div>
             </div>
           </div>
 
-          <!-- Right side: Name Input, Predefined Colors -->
-          <div class="flex-1 w-full flex flex-col gap-3">
+          <!-- Name Input & Colors -->
+          <div class="flex flex-col gap-3">
             <app-input
               label="Dein Name"
               placeholder="z.B. QuizMaster"
@@ -208,26 +209,21 @@
               [disabled]="authService.currentUser() !== null">
             </app-input>
 
-            <!-- Predefined Colors Selection -->
             <div class="flex flex-col gap-1.5">
               <div class="flex justify-between items-center">
-                <span class="text-[10px] font-bold text-white/45 uppercase tracking-widest">Farbauswahl</span>
-
-                <!-- Random Button (Zufall) with Sparkles Icon -->
+                <span class="text-[0.625rem] font-bold text-white/45 uppercase tracking-widest">Farbauswahl</span>
                 <button
                   type="button"
                   (click)="randomizeAvatar()"
-                  class="group flex items-center gap-1.5 px-3 py-1 bg-white/[0.06] border border-white/12 rounded-full text-[10px] text-white/85 hover:text-jeopardy-gold hover:bg-jeopardy-gold/10 hover:border-jeopardy-gold/30 font-semibold cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jeopardy-gold/60 shadow-sm active:scale-95"
-                  title="Zufälliges Aussehen würfeln"
-                >
-                  <svg class="w-3.5 h-3.5 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  class="group flex items-center gap-1.5 px-2.5 py-0.5 bg-white/[0.06] border border-white/12 rounded-full text-[0.625rem] text-white/85 hover:text-jeopardy-gold hover:bg-jeopardy-gold/10 hover:border-jeopardy-gold/30 font-semibold cursor-pointer transition-all active:scale-95"
+                  title="Zufälliges Aussehen würfeln">
+                  <svg class="w-3 h-3 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
                   </svg>
                   <span>Zufall</span>
                 </button>
               </div>
 
-              <!-- Custom linear-gradient range slider -->
               <div class="relative flex items-center h-4 w-full">
                 <input
                   type="range"
@@ -241,42 +237,36 @@
                 />
               </div>
 
-              <!-- 6 Glowing Rounded Hexagon presets -->
-              <div class="flex flex-wrap gap-2 mt-1">
+              <div class="flex flex-wrap justify-between gap-1.5 mt-0.5">
                 @for (color of presetColors; track color.hex) {
                   <button
                     type="button"
                     (click)="selectColor(color.hex)"
-                    class="relative w-10 h-10 flex items-center justify-center transition-all duration-300 transform hover:scale-110 focus:outline-none preset-hexagon"
+                    class="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center transition-all duration-300 transform hover:scale-110 focus:outline-none preset-hexagon"
                     [style.--preset-glow]="selectedColor() === color.hex ? color.hex + 'cc' : 'transparent'"
-                    [title]="color.name"
-                  >
+                    [title]="color.name">
                     <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full"
                          [style.filter]="selectedColor() === color.hex ? 'drop-shadow(0 0 8px ' + color.hex + ')' : 'none'">
-                      <!-- Main hexagon shape with color match stroke to round corners -->
-                      <polygon 
-                        points="50,10 84,30 84,70 50,90 16,70 16,30" 
-                        [attr.fill]="color.hex" 
-                        [attr.stroke]="color.hex" 
-                        stroke-width="12" 
+                      <polygon
+                        points="50,10 84,30 84,70 50,90 16,70 16,30"
+                        [attr.fill]="color.hex"
+                        [attr.stroke]="color.hex"
+                        stroke-width="12"
                         stroke-linejoin="round"
                       />
-                      <!-- Selection overlay ring -->
                       @if (selectedColor() === color.hex) {
-                        <polygon 
-                          points="50,10 84,30 84,70 50,90 16,70 16,30" 
-                          fill="none" 
-                          stroke="#ffffff" 
-                          stroke-width="6" 
+                        <polygon
+                          points="50,10 84,30 84,70 50,90 16,70 16,30"
+                          fill="none"
+                          stroke="#ffffff"
+                          stroke-width="6"
                           stroke-linejoin="round"
                         />
                       }
                     </svg>
-                    
-                    <!-- Tiny checkmark icon if selected -->
                     @if (selectedColor() === color.hex) {
-                      <div class="absolute -top-0.5 -right-0.5 w-4 h-4 bg-white text-black rounded-full flex items-center justify-center shadow-md z-10">
-                        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="4.5" viewBox="0 0 24 24">
+                      <div class="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-white text-black rounded-full flex items-center justify-center shadow-md z-10">
+                        <svg class="w-2 h-2" fill="none" stroke="currentColor" stroke-width="4.5" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"></path>
                         </svg>
                       </div>
@@ -287,307 +277,400 @@
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Active Tab Forms -->
-      <div class="flex flex-col gap-6">
-        <!-- JOIN ROOM FORM -->
-        @if (activeTab() === 'join') {
-          <div class="flex flex-col gap-6 max-w-md mx-auto w-full">
-            <h3 class="text-xs font-bold uppercase tracking-widest text-white/40">
-              2. Raumcode eingeben
-            </h3>
-
-            <app-input 
-              label="Raumcode" 
-              placeholder="6-stelliger Code" 
-              [(value)]="roomCode"
-              [error]="joinError()"
-              [maxLength]="6"
-              [showCounter]="false"
-              (enterPressed)="onJoinSubmit()">
-            </app-input>
-
-            <app-button 
-              variant="primary" 
-              size="lg" 
-              [fullWidth]="true" 
-              (click)="onJoinSubmit()">
-              Raum beitreten
-            </app-button>
+        <!-- RIGHT COLUMN: Join / Host Tabs & Forms -->
+        <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+          <!-- Mode Selector Tabs (Join vs Host) -->
+          <div role="tablist" class="flex p-1 bg-black/25 rounded-2xl border border-white/8">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'join'"
+              (click)="selectTab('join')"
+              [class]="'flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
+                       (activeTab() === 'join' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
+              Spiel beitreten
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'host'"
+              (click)="selectTab('host')"
+              [class]="'flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
+                       (activeTab() === 'host' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
+              Spiel hosten
+            </button>
           </div>
-        }
 
-        <!-- HOST ROOM FORM -->
-        @if (activeTab() === 'host') {
-          <div class="flex flex-col gap-6">
-            <h3 class="text-xs font-bold uppercase tracking-widest text-white/40">
-              2. Raum-Optionen konfigurieren
-            </h3>
+          <!-- JOIN ROOM FORM -->
+          @if (activeTab() === 'join') {
+            <div class="relative overflow-hidden flex-1 flex flex-col justify-center gap-6 p-5 sm:p-7 xl:p-9 bg-black/20 border border-white/8 rounded-2xl">
+              <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-56 rounded-full bg-jeopardy-accent/20 blur-3xl" aria-hidden="true"></div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Max Players / Teams Range Slider (Switch Style) -->
-              <div class="flex flex-col gap-1.5 justify-center">
-                <label class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1 select-none">
-                  {{ teamMode() ? 'Anzahl Teams' : 'Maximale Spieler' }}: 
-                  <span class="text-jeopardy-gold font-extrabold text-sm ml-1">{{ maxPlayers() }}</span>
-                </label>
-                <div class="relative flex items-center h-12">
-                  <input 
-                    type="range" 
-                    min="2" 
-                    [max]="teamMode() ? 6 : 24" 
-                    [value]="maxPlayers()" 
-                    (input)="onMaxPlayersChange($event)"
-                    class="custom-range-slider w-full cursor-pointer">
+              <div class="relative flex flex-col items-center text-center gap-3">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-jeopardy-gold-light to-jeopardy-gold flex items-center justify-center shadow-[0_8px_30px_-6px_rgba(241,184,20,0.55)] animate-float-gentle">
+                  <svg class="w-7 h-7 text-jeopardy-dark" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 012 2v3a2 2 0 000 4v3a2 2 0 01-2 2H5a2 2 0 01-2-2v-3a2 2 0 000-4V7a2 2 0 012-2z" /></svg>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    Bereit zum Mitspielen?
+                  </h3>
+                  <p class="text-xs sm:text-sm text-white/50 max-w-sm">
+                    Gib den 6-stelligen Raumcode deines Hosts ein. Der Spielmodus wird automatisch übernommen.
+                  </p>
                 </div>
               </div>
 
-              <!-- Team Mode Toggle -->
-              <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
-                <app-toggle 
-                  label="Team-Modus aktivieren" 
-                  [checked]="teamMode()" 
-                  (checkedChange)="onTeamModeChange($event)"
-                  class="w-full">
-                </app-toggle>
-              </div>
-            </div>
+              <div class="relative w-full max-w-md mx-auto flex flex-col gap-4">
+                <app-input
+                  label="Raumcode"
+                  placeholder="6-stelliger Code"
+                  [(value)]="roomCode"
+                  [error]="joinError()"
+                  [maxLength]="6"
+                  [showCounter]="false"
+                  (enterPressed)="onJoinSubmit()">
+                </app-input>
 
-            <!-- Countdown & Buzzer Settings -->
-            <div class="flex flex-col gap-4 p-4 bg-white/[0.02] border border-white/5 rounded-xl">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Buzzer Timeout Range Slider -->
-                <div class="flex flex-col gap-1.5 justify-center">
-                  <label class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1 select-none">
-                    Antwortzeit: 
-                    <span class="text-jeopardy-gold font-extrabold text-sm ml-1">{{ formatBuzzerTimeout(buzzerTimeout()) }}</span>
-                  </label>
-                  <div class="relative flex items-center h-10">
-                    <input 
-                      type="range" 
-                      min="0" 
-                      max="90" 
+                <app-button
+                  variant="primary"
+                  size="lg"
+                  [fullWidth]="true"
+                  (click)="onJoinSubmit()">
+                  Raum beitreten
+                </app-button>
+              </div>
+
+              <p class="relative text-center text-[0.6875rem] text-white/35">
+                Den Code teilt dir dein Host mit.
+              </p>
+            </div>
+          }
+
+          <!-- HOST ROOM FORM (Compact, Fits Viewport) -->
+          @if (activeTab() === 'host') {
+            <div class="flex-1 flex flex-col justify-between gap-3.5">
+              <!-- Compact Room Settings -->
+              <div class="flex flex-col gap-3 p-3.5 bg-black/20 border border-white/8 rounded-2xl">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">
+                    2. Raum-Optionen
+                  </h3>
+                  <span class="text-[0.625rem] font-bold text-white/40">
+                    {{ selectedGameMode() === 'was_letzte_preis' ? '🏷️ Was letzte Preis?' : '⚡ Jeopardy!' }}
+                  </span>
+                </div>
+
+                @if (selectedGameMode() === 'was_letzte_preis') {
+                  <!-- Play style: classic guessing vs. auction with start budget -->
+                  <div class="flex flex-col gap-2" role="radiogroup" aria-label="Spielstil">
+                    <span class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">Spielstil</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        role="radio"
+                        [attr.aria-checked]="priceStyle() === 'guess'"
+                        (click)="priceStyle.set('guess')"
+                        [class]="'text-left p-3 rounded-xl border transition-all cursor-pointer ' +
+                                 (priceStyle() === 'guess' ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15' : 'bg-black/25 border-white/10 hover:border-white/25')">
+                        <div class="text-xs font-black text-white">🎯 Preise schätzen</div>
+                        <div class="text-[0.6875rem] text-white/55 mt-0.5 leading-snug">Alle tippen den Preis, am nächsten dran gewinnt Punkte.</div>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        [attr.aria-checked]="priceStyle() === 'auction'"
+                        (click)="priceStyle.set('auction')"
+                        [class]="'text-left p-3 rounded-xl border transition-all cursor-pointer ' +
+                                 (priceStyle() === 'auction' ? 'bg-jeopardy-gold/15 border-jeopardy-gold shadow-md shadow-jeopardy-gold/10' : 'bg-black/25 border-white/10 hover:border-white/25')">
+                        <div class="text-xs font-black text-white">🔨 Auktion (Startbudget)</div>
+                        <div class="text-[0.6875rem] text-white/55 mt-0.5 leading-snug">Alle bieten mit gleichem Budget, am Ende werden die echten Preise aufgedeckt.</div>
+                      </button>
+                    </div>
+
+                    @if (priceStyle() === 'auction') {
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
+                        <div class="flex flex-col gap-1">
+                          <label for="auction-budget" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Startbudget</label>
+                          <select id="auction-budget" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 rounded-xl text-sm text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="auctionBudget()" (change)="auctionBudget.set($any($event.target).value)">
+                            @for (b of auctionBudgetOptions; track b) {
+                              <option [value]="b" [selected]="b === auctionBudget()">{{ b }} €</option>
+                            }
+                          </select>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                          <label for="auction-step" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Gebotsschritt</label>
+                          <select id="auction-step" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 rounded-xl text-sm text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="auctionStep()" (change)="auctionStep.set($any($event.target).value)">
+                            @for (st of auctionStepOptions; track st) {
+                              <option [value]="st" [selected]="st === auctionStep()">{{ st }} €</option>
+                            }
+                          </select>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <!-- Max Players / Teams -->
+                  <div class="flex flex-col gap-1 justify-center">
+                    <label class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">
+                      {{ teamMode() && selectedGameMode() === 'jeopardy' ? 'Anzahl Teams' : 'Max. Spieler' }}:
+                      <span class="text-jeopardy-gold font-extrabold ml-1">{{ maxPlayers() }}</span>
+                    </label>
+                    <input
+                      type="range"
+                      min="2"
+                      [max]="teamMode() && selectedGameMode() === 'jeopardy' ? 6 : 24"
+                      [value]="maxPlayers()"
+                      [style.--pct]="((+maxPlayers() - 2) / ((teamMode() && selectedGameMode() === 'jeopardy' ? 6 : 24) - 2) * 100) + '%'"
+                      (input)="onMaxPlayersChange($event)"
+                      class="custom-range-slider w-full cursor-pointer">
+                  </div>
+
+                  <!-- Buzzer / Guess Timeout -->
+                  <div class="flex flex-col gap-1 justify-center">
+                    <label class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">
+                      {{ selectedGameMode() === 'was_letzte_preis' ? (priceStyle() === 'auction' ? 'Bietzeit (nach letztem Gebot)' : 'Schätzzeit') : 'Antwortzeit' }}:
+                      <span class="text-jeopardy-gold font-extrabold ml-1">{{ formatBuzzerTimeout(buzzerTimeout()) }}</span>
+                    </label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="90"
                       step="5"
-                      [value]="buzzerTimeout()" 
+                      [value]="buzzerTimeout()"
+                      [style.--pct]="(+buzzerTimeout() / 90 * 100) + '%'"
                       (input)="onBuzzerTimeoutChange($event)"
                       class="custom-range-slider w-full cursor-pointer">
                   </div>
                 </div>
 
-                <!-- Deduct Points on Wrong Answer (including Buzzer) Toggle -->
-                <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg h-full">
-                  <app-toggle 
-                    label="Punkte abziehen bei falscher Antwort (inkl. Buzzer)" 
-                    [checked]="deductPointsOnWrong()" 
-                    (checkedChange)="onDeductWrongPointsChange($event)"
-                    class="w-full">
-                  </app-toggle>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  @if (selectedGameMode() === 'jeopardy') {
+                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
+                      <app-toggle
+                        label="Team-Modus"
+                        [checked]="teamMode()"
+                        (checkedChange)="onTeamModeChange($event)"
+                        class="w-full">
+                      </app-toggle>
+                    </div>
+                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
+                      <app-toggle
+                        label="Punktabzug bei Fehler"
+                        [checked]="deductPointsOnWrong()"
+                        (checkedChange)="onDeductWrongPointsChange($event)"
+                        class="w-full">
+                      </app-toggle>
+                    </div>
+                    @if (deductPointsOnWrong()) {
+                      <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
+                        <app-toggle
+                          label="Punktabzug bei Zeitablauf"
+                          [checked]="deductPointsOnTimeout()"
+                          (checkedChange)="onDeductPointsChange($event)"
+                          class="w-full">
+                        </app-toggle>
+                      </div>
+                    }
+                  } @else {
+                    @if (priceStyle() === 'guess') {
+                      <div class="flex items-center p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
+                        <app-toggle
+                          label="Nicht überbieten (Overbid = 0)"
+                          [checked]="priceOverbidRule()"
+                          (checkedChange)="priceOverbidRule.set($event)"
+                          class="w-full">
+                        </app-toggle>
+                      </div>
+                    }
+                  }
+
+                  @if (buzzerTimeout() !== '0') {
+                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
+                      <app-toggle
+                        label="Timer auto. starten"
+                        [checked]="autoStartTimer()"
+                        (checkedChange)="onAutoStartTimerChange($event)"
+                        class="w-full">
+                      </app-toggle>
+                    </div>
+                  }
                 </div>
+
+                @if (selectedGameMode() === 'jeopardy' && teamMode()) {
+                  <div class="flex flex-col gap-1 pt-1 animate-fade-in">
+                    <label class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">
+                      Spieler pro Team:
+                      <span class="text-jeopardy-gold font-extrabold ml-1">{{ teamSize() }}</span>
+                    </label>
+                    <input
+                      type="range"
+                      min="2"
+                      max="8"
+                      [value]="teamSize()"
+                      [style.--pct]="((+teamSize() - 2) / 6 * 100) + '%'"
+                      (input)="onTeamSizeChange($event)"
+                      class="custom-range-slider w-full cursor-pointer">
+                  </div>
+                }
               </div>
 
-              <!-- Deduct Points on Timeout Toggle -->
-              @if (deductPointsOnWrong()) {
-                <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
-                  <app-toggle 
-                    label="Punkte abziehen bei Zeitablauf (Erstversuch)" 
-                    [checked]="deductPointsOnTimeout()" 
-                    (checkedChange)="onDeductPointsChange($event)"
-                    class="w-full">
-                  </app-toggle>
-                </div>
-              }
-
-              <!-- Auto Start Timer Toggle -->
-              @if (buzzerTimeout() !== '0') {
-                <div class="flex items-center justify-center p-3 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
-                  <app-toggle 
-                    label="Timer automatisch starten (sobald Frage erscheint)" 
-                    [checked]="autoStartTimer()" 
-                    (checkedChange)="onAutoStartTimerChange($event)"
-                    class="w-full">
-                  </app-toggle>
-                </div>
-              }
-            </div>
-
-            <!-- Team Size Slider (only shown in team mode) -->
-            @if (teamMode()) {
-              <div class="flex flex-col gap-1.5 p-4 bg-white/[0.02] border border-white/5 rounded-xl animate-fade-in">
-                <label class="block text-xs font-bold text-white/70 uppercase tracking-widest mb-1 select-none">
-                  Spieler pro Team (Teamgröße): 
-                  <span class="text-jeopardy-gold font-extrabold text-sm ml-1">{{ teamSize() }}</span>
-                </label>
-                <div class="relative flex items-center h-12">
-                  <input 
-                    type="range" 
-                    min="2" 
-                    max="8" 
-                    [value]="teamSize()" 
-                    (input)="onTeamSizeChange($event)"
-                    class="custom-range-slider w-full cursor-pointer">
-                </div>
-              </div>
-            }
-
-            <!-- Quiz Template Selection -->
-            <div class="flex flex-col gap-3">
-              <div class="flex justify-between items-start">
-                <span class="block text-xs font-bold text-white/50 uppercase tracking-widest mt-1">
-                  3. Quiz-Vorlage auswählen
-                </span>
-                <div class="flex flex-col items-end gap-1.5">
-                  <div class="flex items-center gap-3">
-                    <button 
+              <!-- Compact Scrollable Template Selection -->
+              <div class="flex flex-col gap-2 p-3.5 bg-black/20 border border-white/8 rounded-2xl">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <span class="text-xs font-bold text-white/50 uppercase tracking-widest">
+                    {{ selectedGameMode() === 'was_letzte_preis' ? '3. Produkt-Set wählen' : '3. Quiz-Vorlage wählen' }}
+                  </span>
+                  <div class="flex items-center gap-2.5">
+                    <button
                       type="button"
                       (click)="openCommunityPool()"
-                      class="text-xs text-jeopardy-accent hover:text-jeopardy-accent-hover font-bold flex items-center gap-1.5 cursor-pointer transition-all">
+                      class="text-xs text-jeopardy-accent hover:text-jeopardy-accent-hover font-bold flex items-center gap-1 cursor-pointer transition-all">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-.778.099-1.533.284-2.253"></path>
                       </svg>
                       <span>Community-Pool</span>
                     </button>
                     <div class="w-[1px] h-3 bg-white/20"></div>
-                    <button 
+                    <button
                       type="button"
                       (click)="onCreateQuizClick()"
                       class="text-xs text-jeopardy-accent hover:text-jeopardy-accent-hover font-bold flex items-center gap-1 cursor-pointer transition-all">
-                      <span>+ Quiz erstellen</span>
+                      <span>{{ selectedGameMode() === 'was_letzte_preis' ? '+ Set erstellen' : '+ Quiz erstellen' }}</span>
                     </button>
                   </div>
-                  @if (showCreateQuizWarning()) {
-                    <span class="text-[10px] text-amber-400 font-bold animate-fade-in mr-1">
-                      ⚠️ Bitte melde dich an, um eigene Quizzes zu erstellen!
-                    </span>
+                </div>
+
+                @if (showCreateQuizWarning()) {
+                  <span class="text-[0.625rem] text-amber-400 font-bold animate-fade-in">
+                    ⚠️ Bitte melde dich oben rechts an, um eigene Vorlagen zu erstellen!
+                  </span>
+                }
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 max-h-[210px] xl:max-h-[260px] 2xl:max-h-[320px] overflow-y-auto p-1 pr-1.5 scrollbar-thin">
+                  @for (tmpl of filteredQuizTemplates(); track tmpl.id) {
+                    @let isIncomplete = tmpl.userEmail && !quizService.isQuizComplete(tmpl);
+                    @let selectedIdx = selectedTemplates().indexOf(tmpl.id);
+                    <div
+                      (click)="selectTemplate(tmpl.id)"
+                      [class]="'p-3 rounded-xl border cursor-pointer select-none transition-all duration-200 flex flex-col gap-1.5 relative group ' +
+                               (isIncomplete ? 'opacity-60 border-dashed border-amber-500/40 bg-amber-500/[0.03] hover:opacity-80' :
+                                (selectedIdx >= 0 ? 'bg-jeopardy-accent/15 border-jeopardy-accent shadow-md shadow-jeopardy-accent/10' : 'bg-white/[0.01] border-white/10 hover:border-white/20 hover:bg-white/[0.03]'))">
+
+                      @if (selectedIdx >= 0) {
+                        <div class="absolute -top-1.5 -left-1.5 flex items-center justify-center w-5 h-5 rounded-full bg-jeopardy-accent text-white text-xs font-black shadow-md shadow-jeopardy-accent/40 animate-pop-in z-20">
+                          {{ selectedIdx + 1 }}
+                        </div>
+                      }
+
+                      @let isMyQuiz = tmpl.userEmail && tmpl.userEmail === authService.currentUser()?.email;
+                      <div class="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all duration-200 z-10">
+                        @if (isMyQuiz) {
+                          <button
+                            (click)="onEditQuiz(tmpl.id, $event)"
+                            class="p-1 text-white/30 hover:text-jeopardy-gold rounded hover:bg-white/5 cursor-pointer"
+                            title="Vorlage bearbeiten">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                            </svg>
+                          </button>
+                          <button
+                            (click)="triggerQuizDelete(tmpl.id, tmpl.name, $event)"
+                            class="p-1 text-white/30 hover:text-red-500 rounded hover:bg-white/5 cursor-pointer"
+                            title="Vorlage löschen">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                          </button>
+                        } @else {
+                          <button
+                            (click)="unfavoriteCommunityQuiz(tmpl, $event)"
+                            class="p-1 text-white/30 hover:text-red-500 rounded hover:bg-white/5 cursor-pointer"
+                            title="Favorit entfernen">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                          </button>
+                        }
+                      </div>
+
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-lg shrink-0">{{ tmpl.icon }}</span>
+                        @if (isIncomplete) {
+                          <span class="text-[0.5rem] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/20 px-1.5 py-0.5 rounded-md">
+                            🚧 Entwurf
+                          </span>
+                        } @else if (isMyQuiz) {
+                          <button
+                            type="button"
+                            (click)="toggleMyQuizPublic(tmpl, $event)"
+                            [class]="'text-[0.5rem] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border flex items-center gap-1 transition-all ' +
+                                     (tmpl.isPublic ? 'text-emerald-400 bg-emerald-500/15 border-emerald-500/20 hover:bg-emerald-500/25' : 'text-zinc-400 bg-zinc-500/15 border-zinc-500/20 hover:bg-zinc-500/25')"
+                            [title]="tmpl.isPublic ? 'Klicke, um dieses Quiz privat zu schalten' : 'Klicke, um dieses Quiz im Community-Pool zu veröffentlichen'">
+                            <span>{{ tmpl.isPublic ? '🌐 Öffentlich' : '🔒 Privat' }}</span>
+                          </button>
+                        }
+                      </div>
+                      <div class="flex flex-col">
+                        <span class="text-xs font-bold text-white truncate pr-4">{{ tmpl.name }}</span>
+                        @if (tmpl.gameMode === 'was_letzte_preis') {
+                          <span class="text-[0.625rem] text-emerald-400/75">{{ tmpl.categories[0] ? tmpl.categories[0].questions.length : 0 }} Produkte</span>
+                        } @else {
+                          <span class="text-[0.625rem] text-white/40">{{ tmpl.categories.length }} Kat. • {{ tmpl.categories.length * (tmpl.categories[0] ? tmpl.categories[0].questions.length : 0) }} Fragen</span>
+                        }
+                      </div>
+                    </div>
+                  } @empty {
+                    <div class="col-span-full flex flex-col items-center gap-2 py-6 text-center">
+                      <span class="text-2xl" aria-hidden="true">🎲</span>
+                      <p class="text-xs font-bold text-white/70">Noch keine Vorlage ausgewählt</p>
+                      <p class="text-[0.6875rem] text-white/40 max-w-xs">Stöbere im Community-Pool nach fertigen Quizzes oder erstelle dein eigenes.</p>
+                    </div>
                   }
                 </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                @for (tmpl of quizTemplates(); track tmpl.id) {
-                  @let isIncomplete = tmpl.userEmail && !quizService.isQuizComplete(tmpl);
-                  @let selectedIdx = selectedTemplates().indexOf(tmpl.id);
-                  <div 
-                    (click)="selectTemplate(tmpl.id)"
-                    [class]="'p-4 rounded-xl border cursor-pointer select-none transition-all duration-300 flex flex-col gap-2 relative group ' + 
-                             (isIncomplete ? 'opacity-60 border-dashed border-amber-500/40 bg-amber-500/[0.03] hover:opacity-80' :
-                              (selectedIdx >= 0 ? 'bg-jeopardy-accent/15 border-jeopardy-accent shadow-md shadow-jeopardy-accent/10' : 'bg-white/[0.01] border-white/10 hover:border-white/20 hover:bg-white/[0.03]'))">
-                    
-                    @if (selectedIdx >= 0) {
-                      <div class="absolute -top-1.5 -left-1.5 flex items-center justify-center w-5 h-5 rounded-full bg-jeopardy-accent text-white text-xs font-black shadow-md shadow-jeopardy-accent/40 animate-pop-in z-20">
-                        {{ selectedIdx + 1 }}
-                      </div>
-                    }
 
-                    @let isMyQuiz = tmpl.userEmail && tmpl.userEmail === authService.currentUser()?.email;
-                    <div class="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all duration-200 z-10">
-                      @if (isMyQuiz) {
-                        <!-- Edit Button (Only own quizzes) -->
-                        <button
-                          (click)="onEditQuiz(tmpl.id, $event)"
-                          class="p-1 text-white/30 hover:text-jeopardy-gold rounded hover:bg-white/5 cursor-pointer"
-                          title="Vorlage bearbeiten">
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                          </svg>
-                        </button>
-                        <!-- Delete Button (Own quizzes) -->
-                        <button
-                          (click)="triggerQuizDelete(tmpl.id, tmpl.name, $event)"
-                          class="p-1 text-white/30 hover:text-red-500 rounded hover:bg-white/5 cursor-pointer"
-                          title="Vorlage löschen">
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                          </svg>
-                        </button>
-                      } @else {
-                        <!-- Unfavorite Button (Only community quizzes) -->
-                        <button
-                          (click)="unfavoriteCommunityQuiz(tmpl, $event)"
-                          class="p-1 text-white/30 hover:text-red-500 rounded hover:bg-white/5 cursor-pointer"
-                          title="Favorit entfernen">
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                          </svg>
-                        </button>
-                      }
-                    </div>
-
-                    <div class="flex items-center gap-2">
-                      <span class="text-2xl">{{ tmpl.icon }}</span>
-                      @if (isIncomplete) {
-                        <span class="text-[9px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/20 px-1.5 py-0.5 rounded-md">
-                          🚧 Entwurf
-                        </span>
-                      } @else if (isMyQuiz) {
-                        <button
-                          type="button"
-                          (click)="toggleMyQuizPublic(tmpl, $event)"
-                          [class]="'text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border flex items-center gap-1.5 transition-all duration-300 ' +
-                                   (tmpl.isPublic ? 'text-emerald-400 bg-emerald-500/15 border-emerald-500/20 hover:bg-emerald-500/25' : 'text-zinc-400 bg-zinc-500/15 border-zinc-500/20 hover:bg-zinc-500/25')"
-                          [title]="tmpl.isPublic ? 'Klicke, um dieses Quiz privat zu schalten' : 'Klicke, um dieses Quiz im Community-Pool zu veröffentlichen'">
-                          <span>{{ tmpl.isPublic ? '🌐 Öffentlich' : '🔒 Privat' }}</span>
-                        </button>
-                      }
-                    </div>
-                    <div class="flex flex-col">
-                      <span class="text-sm font-bold text-white pr-6">{{ tmpl.name }}</span>
-                      <span class="text-[10px] text-white/40 mt-0.5">{{ tmpl.categories.length }} Kategorien • {{ tmpl.categories.length * (tmpl.categories[0] ? tmpl.categories[0].questions.length : 0) }} Fragen</span>
+                @if (incompleteQuizWarning(); as warning) {
+                  <div class="bg-amber-500/10 border border-amber-500/20 text-amber-300 p-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 animate-fade-in">
+                    <span class="truncate">„{{ warning.name }}" ist noch unvollständig.</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button
+                        (click)="onEditIncompleteQuiz()"
+                        class="px-2.5 py-1 text-[0.625rem] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg cursor-pointer">
+                        Bearbeiten
+                      </button>
+                      <button
+                        (click)="dismissIncompleteWarning()"
+                        class="p-1 text-amber-400/60 hover:text-amber-300 cursor-pointer"
+                        title="Schließen">✕</button>
                     </div>
                   </div>
                 }
               </div>
 
-              <!-- Incomplete Quiz Warning Banner -->
-              @if (incompleteQuizWarning(); as warning) {
-                <div class="bg-amber-500/10 border border-amber-500/20 text-amber-300 p-4 rounded-2xl text-sm font-semibold flex flex-col sm:flex-row items-start sm:items-center gap-3 animate-fade-in">
-                  <div class="flex items-center gap-3 flex-1 min-w-0">
-                    <svg class="w-5 h-5 shrink-0 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-                    </svg>
-                    <span class="truncate">„{{ warning.name }}" ist noch unvollständig und muss erst fertig bearbeitet werden.</span>
-                  </div>
-                  <div class="flex items-center gap-2 shrink-0">
-                    <button
-                      (click)="onEditIncompleteQuiz()"
-                      class="px-3 py-1.5 text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                      </svg>
-                      Quiz bearbeiten
-                    </button>
-                    <button
-                      (click)="dismissIncompleteWarning()"
-                      class="p-1.5 text-amber-400/60 hover:text-amber-300 transition-colors cursor-pointer rounded-lg hover:bg-amber-500/10"
-                      title="Schließen">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+              <app-button
+                variant="primary"
+                size="lg"
+                [fullWidth]="true"
+                (click)="onHostSubmit()">
+                Spielraum erstellen
+              </app-button>
+
+              @if (joinError()) {
+                <p role="alert" class="text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-fade-in">
+                  <span>⚠️</span>
+                  <span>{{ joinError() }}</span>
+                </p>
+              } @else if (showTemplateWarning()) {
+                <p role="alert" class="text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-pulse">
+                  <span>⚠️</span>
+                  <span>Wähle mindestens eine Vorlage aus, bevor du einen Spielraum erstellst.</span>
+                </p>
               }
             </div>
-
-            <app-button
-              variant="primary"
-              size="lg"
-              [fullWidth]="true"
-              (click)="onHostSubmit()">
-              Spielraum erstellen
-            </app-button>
-            @if (joinError()) {
-              <p role="alert" class="text-xs text-red-400 text-center font-bold mt-1 select-none flex items-center justify-center gap-1.5 animate-fade-in">
-                <span>⚠️</span>
-                <span>{{ joinError() }}</span>
-              </p>
-            } @else if (showTemplateWarning()) {
-              <p role="alert" class="text-[12px] text-red-400 text-center font-bold mt-2 select-none flex items-center justify-center gap-1.5 animate-pulse">
-                <span>⚠️</span>
-                <span>Wähle mindestens eine Quiz-Vorlage aus, bevor du einen Spielraum erstellst.</span>
-              </p>
-            }
-          </div>
-        }
+          }
+        </div>
       </div>
 
     </div>
@@ -600,28 +683,51 @@
       <div class="text-center">
         <h3 class="text-lg font-bold text-white">Verbindung wird aufgebaut...</h3>
         <p class="text-xs text-white/50 mt-1">Stelle P2P-Verbindung über WebRTC her.</p>
+        <p class="text-xs text-white/35 mt-3 animate-fade-in" style="animation-delay: 4s; animation-fill-mode: both;">
+          Das dauert länger als üblich. Falls nichts passiert, prüfe den Raumcode.
+        </p>
       </div>
+      <button
+        type="button"
+        (click)="onCancelConnecting()"
+        class="px-5 py-2 text-xs font-bold text-white/70 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-full transition-all cursor-pointer">
+        Abbrechen
+      </button>
     </div>
   }
 
-  <!-- 3. CONNECTED / LOBBY STATE -->
+  <!-- 3. CONNECTED / LOBBY STATE (Responsive Multi-Screen Layout) -->
   @if (p2pService.connectionState() === 'connected') {
-    <div class="max-w-2xl w-full backdrop-blur-xl bg-white/[0.03] border border-white/10 rounded-3xl shadow-2xl p-6 md:p-10 flex flex-col gap-8 animate-fade-in">
-      
+    <div class="w-full max-w-[90rem] 2xl:max-w-[105rem] backdrop-blur-xl bg-white/[0.03] border border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl p-4 sm:p-6 lg:p-7 xl:p-8 flex flex-col gap-6 animate-fade-in">
+
       <!-- Lobby Header -->
-      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-6">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-4">
         <div>
-          <span class="text-xs font-bold text-jeopardy-accent uppercase tracking-widest">Spiel-Lobby</span>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-jeopardy-accent uppercase tracking-widest">Spiel-Lobby</span>
+            @if (p2pService.gameState().gameMode === 'was_letzte_preis') {
+              <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                🏷️ Was letzte Preis?
+              </span>
+            } @else {
+              <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-jeopardy-accent/20 text-blue-200 border border-jeopardy-accent/30">
+                ⚡ Jeopardy!
+              </span>
+            }
+          </div>
           <h2 class="text-2xl font-black text-white mt-1">
             {{ p2pService.isHost() ? 'Bereit zum Starten' : 'Warte auf Spielstart...' }}
           </h2>
         </div>
-        <app-logo size="sm" [clickable]="false"></app-logo>
+        <app-logo size="sm" [clickable]="false" [mode]="p2pService.gameState().gameMode || 'jeopardy'"></app-logo>
       </div>
 
+      <!-- Lobby 2-Column Body -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 items-start">
+        <div class="lg:col-span-5 flex flex-col gap-5">
       <!-- Room Code Card -->
       <div class="bg-jeopardy-blue/15 border border-jeopardy-accent/20 rounded-2xl p-6 flex flex-col items-center justify-center gap-3 text-center shadow-inner">
-        <span class="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em]">Lobby-Raumcode</span>
+        <span class="text-[0.625rem] font-bold text-white/40 uppercase tracking-[0.2em]">Lobby-Raumcode</span>
         <div class="flex items-center gap-4 bg-black/25 px-6 py-2.5 rounded-xl border border-white/5 shadow-inner">
           <span class="text-3xl md:text-4xl font-black tracking-widest text-jeopardy-gold font-mono filter drop-shadow-[0_2px_6px_rgba(241,184,20,0.3)] select-all leading-none">
             {{ p2pService.roomCode() }}
@@ -680,8 +786,12 @@
                   </div>
                   <div class="flex flex-col min-w-0">
                     <span class="text-sm font-black text-white truncate">{{ quiz.name }}</span>
-                    <span class="text-[10px] text-white/40 mt-0.5">
-                      Runde {{ idx + 1 }} • {{ quiz.categoriesCount }} Kategorien • {{ quiz.questionsCount }} Fragen
+                    <span class="text-[0.625rem] text-white/40 mt-0.5">
+                      @if (quiz.gameMode === 'was_letzte_preis' || p2pService.gameState().gameMode === 'was_letzte_preis') {
+                        Set {{ idx + 1 }} • {{ quiz.questionsCount }} Produkte
+                      } @else {
+                        Runde {{ idx + 1 }} • {{ quiz.categoriesCount }} Kategorien • {{ quiz.questionsCount }} Fragen
+                      }
                     </span>
                   </div>
                 </div>
@@ -694,13 +804,13 @@
         @if (p2pService.isHost() && showChangeQuizSection()) {
           <div class="flex flex-col gap-3 pt-3 border-t border-white/5 animate-fade-in">
             <div class="flex justify-between items-center">
-              <span class="text-[10px] font-bold text-white/50 uppercase tracking-wider">
+              <span class="text-[0.625rem] font-bold text-white/50 uppercase tracking-wider">
                 Verfügbare Vorlagen
               </span>
               <button 
                 type="button"
                 (click)="openCommunityPool()"
-                class="text-[10px] text-jeopardy-accent hover:text-jeopardy-accent-hover font-bold flex items-center gap-1 cursor-pointer transition-all">
+                class="text-[0.625rem] text-jeopardy-accent hover:text-jeopardy-accent-hover font-bold flex items-center gap-1 cursor-pointer transition-all">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-.778.099-1.533.284-2.253"></path>
                 </svg>
@@ -709,7 +819,7 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto p-1.5 pr-2">
-              @for (tmpl of quizTemplates(); track tmpl.id) {
+              @for (tmpl of filteredQuizTemplates(); track tmpl.id) {
                 @let isIncomplete = tmpl.userEmail && !quizService.isQuizComplete(tmpl);
                 @let selectedIdx = selectedTemplates().indexOf(tmpl.id);
                 <div 
@@ -719,7 +829,7 @@
                             (selectedIdx >= 0 ? 'bg-jeopardy-accent/15 border-jeopardy-accent shadow-md shadow-jeopardy-accent/10' : 'bg-white/[0.01] border-white/10 hover:border-white/20 hover:bg-white/[0.03]'))">
                   
                   @if (selectedIdx >= 0) {
-                    <div class="absolute top-2 right-2 flex items-center justify-center w-4 h-4 rounded-full bg-jeopardy-accent text-white text-[10px] font-black shadow-md shadow-jeopardy-accent/40 animate-pop-in z-20">
+                    <div class="absolute top-2 right-2 flex items-center justify-center w-4 h-4 rounded-full bg-jeopardy-accent text-white text-[0.625rem] font-black shadow-md shadow-jeopardy-accent/40 animate-pop-in z-20">
                       {{ selectedIdx + 1 }}
                     </div>
                   }
@@ -729,8 +839,12 @@
                     <span class="text-xs font-bold text-white truncate pr-4">{{ tmpl.name }}</span>
                   </div>
                   
-                  <span class="text-[9px] text-white/40">
-                    {{ tmpl.categories.length }} Kategorien • {{ tmpl.categories.length * (tmpl.categories[0] ? tmpl.categories[0].questions.length : 0) }} Fragen
+                  <span class="text-[0.5625rem] text-white/40">
+                    @if (tmpl.gameMode === 'was_letzte_preis') {
+                      {{ tmpl.categories[0] ? tmpl.categories[0].questions.length : 0 }} Produkte
+                    } @else {
+                      {{ tmpl.categories.length }} Kategorien • {{ tmpl.categories.length * (tmpl.categories[0] ? tmpl.categories[0].questions.length : 0) }} Fragen
+                    }
                   </span>
                 </div>
               }
@@ -745,7 +859,7 @@
                 <span class="flex-1 truncate">„{{ warning.name }}" ist noch unvollständig.</span>
                 <button 
                   (click)="onEditIncompleteQuiz()"
-                  class="px-2 py-1 text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded cursor-pointer transition-colors shrink-0">
+                  class="px-2 py-1 text-[0.625rem] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded cursor-pointer transition-colors shrink-0">
                   Bearbeiten
                 </button>
               </div>
@@ -754,8 +868,10 @@
         }
       </div>
 
+        </div>
+
       <!-- Player List (Solo Mode vs Team Mode) -->
-      <div class="flex flex-col gap-4">
+      <div class="lg:col-span-7 flex flex-col gap-4">
         
         @if (p2pService.teamMode()) {
           <!-- TEAM MODE LOBBY LAYOUT -->
@@ -763,7 +879,7 @@
             <span class="text-xs font-bold text-white/40 uppercase tracking-widest">
               Teams ({{ p2pService.teamsArray().length }})
             </span>
-            <span class="text-[10px] text-white/35 font-bold uppercase tracking-wider">
+            <span class="text-[0.625rem] text-white/35 font-bold uppercase tracking-wider">
               {{ p2pService.maxPlayersPerTeam() }} Spieler pro Team max.
             </span>
           </div>
@@ -789,7 +905,7 @@
                     </span>
                     <span class="text-sm font-black text-white">Team {{ teamId }}</span>
                   </div>
-                  <span class="text-[10px] font-bold text-white/40">
+                  <span class="text-[0.625rem] font-bold text-white/40">
                     {{ teamPlayers.length }} / {{ p2pService.maxPlayersPerTeam() }}
                   </span>
                 </div>
@@ -807,7 +923,7 @@
                             <span>{{ player.name }}</span>
                             <span>{{ player.id === p2pService.myPlayerId() ? ' (Du)' : '' }}{{ player.isOffline ? ' (Offline)' : '' }}</span>
                             @if (!player.isOffline) {
-                              <span class="inline-flex items-center gap-0.5 text-white/30 text-[9px]" [title]="player.isHost ? 'Host' : 'Verbindungslatenz zum Host'">
+                              <span class="inline-flex items-center gap-0.5 text-white/30 text-[0.5625rem]" [title]="player.isHost ? 'Host' : 'Verbindungslatenz zum Host'">
                                 <span class="w-1 h-1 rounded-full" [ngClass]="player.ping !== undefined ? (player.ping < 100 ? 'bg-emerald-500' : player.ping < 250 ? 'bg-amber-500' : 'bg-red-500') : 'bg-emerald-500'"></span>
                                 <span>{{ player.ping !== undefined ? player.ping + 'ms' : '0ms' }}</span>
                               </span>
@@ -836,7 +952,7 @@
                   <button 
                     (click)="p2pService.selectTeam(teamId)"
                     [disabled]="isFull"
-                    [class]="'mt-2 w-full py-1.5 px-3 text-[11px] font-bold rounded-lg border tracking-wider uppercase transition-all duration-300 ' + 
+                    [class]="'mt-2 w-full py-1.5 px-3 text-[0.6875rem] font-bold rounded-lg border tracking-wider uppercase transition-all duration-300 ' + 
                              (isFull ? 'bg-transparent border-white/5 text-white/20 cursor-not-allowed' : 
                                        'bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer')">
                     {{ isFull ? 'Besetzt' : 'Beitreten' }}
@@ -844,7 +960,7 @@
                 }
                 
                 @if (isMyTeam) {
-                  <div class="mt-2 w-full py-1.5 text-center text-[10px] font-extrabold tracking-wider uppercase text-jeopardy-gold bg-jeopardy-gold/10 border border-jeopardy-gold/20 rounded-lg">
+                  <div class="mt-2 w-full py-1.5 text-center text-[0.625rem] font-extrabold tracking-wider uppercase text-jeopardy-gold bg-jeopardy-gold/10 border border-jeopardy-gold/20 rounded-lg">
                     Dein Team
                   </div>
                 }
@@ -861,10 +977,10 @@
                 <app-avatar [color]="hostPlayer.color" [avatar]="hostPlayer.avatar || ''" [name]="hostPlayer.name" size="sm" class="shrink-0"></app-avatar>
                 <div class="flex flex-col">
                   <span class="text-xs font-bold text-white leading-tight">{{ hostPlayer.name }}</span>
-                  <span class="text-[9px] uppercase tracking-wider text-jeopardy-accent font-black mt-0.5">Spiel-Moderator (Host)</span>
+                  <span class="text-[0.5625rem] uppercase tracking-wider text-jeopardy-accent font-black mt-0.5">Spiel-Moderator (Host)</span>
                 </div>
               </div>
-              <span class="text-[10px] text-white/45 bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-2 py-0.5 rounded font-bold uppercase tracking-wider">
+              <span class="text-[0.625rem] text-white/45 bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-2 py-0.5 rounded font-bold uppercase tracking-wider">
                 Leitet das Spiel
               </span>
             </div>
@@ -877,7 +993,7 @@
               Teilnehmer ({{ p2pService.players().length }})
             </span>
             @if (p2pService.isHost()) {
-              <span class="text-[10px] text-white/35">
+              <span class="text-[0.625rem] text-white/35">
                 Klicke auf das Kreuz, um einen Spieler zu entfernen.
               </span>
             }
@@ -892,7 +1008,7 @@
                 <!-- Player info -->
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-bold text-white truncate">{{ player.name }}{{ player.isOffline ? ' (Offline)' : '' }}</p>
-                  <p class="text-[9px] uppercase tracking-wider text-white/40 font-bold mt-0.5 flex items-center gap-1.5">
+                  <p class="text-[0.5625rem] uppercase tracking-wider text-white/40 font-bold mt-0.5 flex items-center gap-1.5">
                     <span>{{ player.isHost ? 'Host' : 'Spieler' }}</span>
                     <span>{{ player.id === p2pService.myPlayerId() ? '(Du)' : '' }}</span>
                     @if (!player.isOffline) {
@@ -921,39 +1037,46 @@
         }
       </div>
 
-      <!-- Footer Actions Area -->
-      <div class="flex flex-col gap-4 border-t border-white/10 pt-6">
-        @if (p2pService.isHost()) {
-          <app-button 
-            variant="primary" 
-            size="lg" 
-            [fullWidth]="true" 
-            [disabled]="!canStartGame()"
-            (click)="onStartGame()">
-            Spiel starten
-          </app-button>
-          @if (!canStartGame()) {
-            <p class="text-xs text-red-400/80 font-semibold text-center mt-1 animate-pulse">
-              {{ getStartGameDisabledReason() }}
-            </p>
-          }
-        } @else {
-          <!-- Guest Waiting indicator -->
-          <div class="flex items-center justify-center gap-3 py-3 bg-white/[0.01] border border-white/5 rounded-xl">
-            <span class="w-2 h-2 rounded-full bg-jeopardy-gold animate-ping"></span>
-            <span class="text-xs text-white/60 font-semibold">
-              Warte darauf, dass der Host das Spiel startet...
-            </span>
-          </div>
-        }
+      </div>
 
-        <app-button 
-          variant="ghost" 
-          size="md" 
-          [fullWidth]="true" 
-          (click)="onLeaveLobby()">
-          Lobby verlassen
-        </app-button>
+      <!-- Footer Actions Area -->
+      <div class="flex flex-col gap-3 border-t border-white/10 pt-5">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="flex-1">
+            @if (p2pService.isHost()) {
+              <app-button 
+                variant="primary" 
+                size="lg" 
+                [fullWidth]="true" 
+                [disabled]="!canStartGame()"
+                (click)="onStartGame()">
+                Spiel starten
+              </app-button>
+            } @else {
+              <div class="flex items-center justify-center gap-3 py-3 bg-white/[0.01] border border-white/5 rounded-xl">
+                <span class="w-2 h-2 rounded-full bg-jeopardy-gold animate-ping"></span>
+                <span class="text-xs text-white/60 font-semibold">
+                  Warte darauf, dass der Host das Spiel startet...
+                </span>
+              </div>
+            }
+          </div>
+
+          <div class="sm:w-52 shrink-0">
+            <app-button 
+              variant="ghost" 
+              size="lg" 
+              [fullWidth]="true" 
+              (click)="onLeaveLobby()">
+              Lobby verlassen
+            </app-button>
+          </div>
+        </div>
+        @if (p2pService.isHost() && !canStartGame()) {
+          <p class="text-xs text-red-400/80 font-semibold text-center animate-pulse">
+            {{ getStartGameDisabledReason() }}
+          </p>
+        }
       </div>
 
     </div>
@@ -1113,7 +1236,7 @@
               </div>
             } @else if (forgotStep() === 2 && !forgotSuccess()) {
               <div class="w-full bg-white/[0.02] border border-white/5 p-4 rounded-xl text-center">
-                <span class="block text-[10px] text-white/40 font-bold uppercase tracking-wider mb-1">Deine Sicherheitsfrage</span>
+                <span class="block text-[0.625rem] text-white/40 font-bold uppercase tracking-wider mb-1">Deine Sicherheitsfrage</span>
                 <span class="text-sm font-black text-jeopardy-gold">„{{ forgotQuestion() }}“</span>
               </div>
 
@@ -1378,7 +1501,7 @@
   </div><!-- End Main Centered Content Wrapper -->
 
   <!-- FOOTER LEGAL LINKS (in flex flow so it never collides with tall content) -->
-  <footer class="w-full pt-8 pb-2 flex justify-center items-center flex-wrap gap-4 sm:gap-6 text-[10px] text-white/35 font-bold uppercase tracking-wider z-30 select-none">
+  <footer class="w-full pt-3 pb-1 flex justify-center items-center flex-wrap gap-4 sm:gap-6 text-[0.625rem] text-white/35 font-bold uppercase tracking-wider z-30 select-none">
     <button type="button" (click)="openLegalModal('impressum')" class="hover:text-jeopardy-gold transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-jeopardy-gold">Impressum</button>
     <div class="h-3.5 w-[1px] bg-white/10"></div>
     <button type="button" (click)="openLegalModal('privacy')" class="hover:text-jeopardy-gold transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-jeopardy-gold">Datenschutzerklärung</button>
@@ -1590,8 +1713,8 @@
   <div class="fixed bottom-4 left-4 z-40">
     <button 
       (click)="patchNotesModalOpen.set(true)"
-      class="px-2.5 py-1 text-[10px] font-bold text-white/40 hover:text-jeopardy-accent bg-white/[0.01] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/30 rounded-full transition-all duration-300 flex items-center gap-1 cursor-pointer shadow-md backdrop-blur-sm">
-      <span>v1.2.5</span>
+      class="px-2.5 py-1 text-[0.625rem] font-bold text-white/40 hover:text-jeopardy-accent bg-white/[0.01] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/30 rounded-full transition-all duration-300 flex items-center gap-1 cursor-pointer shadow-md backdrop-blur-sm">
+      <span>v1.3.0</span>
       <span class="w-1.5 h-1.5 rounded-full bg-jeopardy-accent animate-pulse"></span>
     </button>
   </div>
@@ -1626,11 +1749,29 @@
         <!-- Changelog Content -->
         <div class="flex-1 overflow-y-auto pr-2 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-white/10">
           
+          <!-- Version 1.3.0 -->
+          <div class="flex flex-col gap-3">
+            <div class="flex justify-between items-center gap-3 bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-4 py-2 rounded-xl">
+              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.3.0 — Neuer Modus „Was letzte Preis?“, Produkt-Autocomplete &amp; Design-Update 🏷️</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono shrink-0">Aktuelle Version</span>
+            </div>
+            <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
+              <li><strong class="text-white">Neuer Spielmodus „Was letzte Preis?“ 🏷️:</strong> Neben Jeopardy gibt es jetzt einen zweiten Modus, den du oben auf der Startseite wählst. Der Host zeigt Produkte und Inserate, alle Spieler geben ihre Preisschätzung ab, danach deckt der Host die Tipps auf (oder löst direkt auf). Wer dem echten Preis am nächsten kommt, bekommt einen Punkt, ein exakter Treffer gibt einen Bonus. Mit der Option „Nicht überbieten“ gehen zu hohe Tipps leer aus. Der Punktestand wird in „Pkt.“ geführt.</li>
+              <li><strong class="text-white">Zweiter Spielstil: Auktion mit Startbudget 🔨:</strong> Im Stil des PietSmiet-Formats starten alle Spieler mit dem gleichen Budget (wählbar von 500 bis 2.000 €, Standard 1.100 €) und bieten nacheinander in festen Euro-Schritten auf die vorgestellten Artikel. Jedes neue Gebot startet die Bietzeit neu, danach schlägt der Host zu (oder der Timer läuft ab). Erst am Ende werden alle echten Preise Stück für Stück aufgedeckt: Der Endstand ergibt sich aus Restbudget plus echtem Wert der ersteigerten Artikel. Wer das beste Geschäft gemacht hat, gewinnt. Den Spielstil wählst du beim Erstellen des Raums unter „Spielstil“, das klassische Preisschätzen bleibt erhalten.</li>
+              <li><strong class="text-white">Preis-Set-Creator 🧰:</strong> Eigene Sets mit bis zu 30 Produkten erstellen, per Drag &amp; Drop sortieren und mit Bild, Echtpreis, „VB“-Markierung, Plattform, Zustand, Ort, Beschreibung und Auflösungs-Notiz ausstatten. Sets lassen sich wie Quizzes im Community-Pool teilen. Zwei fertige Sets („Skurrile Kleinanzeigen“ und „Luxus &amp; Snob Edition“) sind direkt dabei.</li>
+              <li><strong class="text-white">Produkt-Autocomplete 🔎:</strong> Beim Tippen des Produkttitels erscheinen Vorschläge (Bild, Preis, Zustand, Kategorie, Ort) per eBay-Schnittstelle. Ein Klick füllt das Formular aus, alle Werte bleiben frei nachbearbeitbar. Ohne eingerichtete eBay-Keys ist die Suche in der Produktion deaktiviert, im Entwicklungsmodus gibt es Demo-Daten.</li>
+              <li><strong class="text-white">Feste Auswahl statt Freitext 📋:</strong> Kategorie (neu, 13 Werte von Elektronik bis Sonstiges), Plattform und Zustand sind jetzt Dropdowns. Die Kategorie wird den Spielern beim Produkt als Hinweis angezeigt.</li>
+              <li><strong class="text-white">Avatare mit mehr Tiefe &amp; Leben 🎭:</strong> Neue Schattierung und Gegenlicht für plastischere Figuren, Augen und Gesicht folgen dem Mauszeiger, Atmen mit Squash &amp; Stretch, nachschwingende Hüte, zufälliger Blinzel-Rhythmus je Avatar und ein echter Sprung bei „Aufgeregt“ und „Sieger“. „Weniger Bewegung“ im Betriebssystem wird respektiert.</li>
+              <li><strong class="text-white">Übersichtlicherer Avatar-Editor ✏️:</strong> Vier beschriftete Auswahlzeilen (Körper, Augen, Mund, Hut) mit Positionsanzeige ersetzen die acht unbeschrifteten Pfeile. Neue Spieler starten mit einem zufälligen Avatar und einer zufälligen Farbe, statt dass alle gleich aussehen.</li>
+              <li><strong class="text-white">Responsives Design für alle Monitore 🖥️:</strong> Die Oberfläche skaliert jetzt auf 1440p- und 4K-Bildschirmen mit und passt sich niedrigen Fenstern an. Die Host-Bewertung („Richtig/Falsch“) bleibt auch bei 1280×720 ohne Scrollen sichtbar. Der Beitritts-Tab wurde neu gestaltet.</li>
+              <li><strong class="text-white">Rückmeldung beim Lobby-Beitritt 🔔:</strong> Wenn der Beitritt scheitert (falscher Raumcode, Host antwortet nicht, Name vergeben, Lobby voll), erscheint jetzt immer eine verständliche Fehlermeldung. Vorher blieb sie in manchen Fällen aus. Das Verbindungs-Overlay hat außerdem einen „Abbrechen“-Button.</li>
+            </ul>
+          </div>
+
           <!-- Version 1.2.5 -->
           <div class="flex flex-col gap-3">
-            <div class="flex justify-between items-center bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-4 py-2 rounded-xl">
-              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.2.5 — Verbindungs-Stabilität, Medien-Sync &amp; Browser-Fixes 🔧</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Aktuelle Version</span>
+            <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
+              <span class="text-sm font-black text-white uppercase tracking-wider font-semibold">v1.2.5 — Verbindungs-Stabilität, Medien-Sync &amp; Browser-Fixes 🔧</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Fragen &amp; Medien zuverlässig sichtbar 🖼️:</strong> Bilder und Audiodateien werden jetzt einmalig über einen schnellen Server-Cache geladen statt bei jedem Timer-Tick mitgesendet. Dadurch sehen alle Spieler – auch im HTTP-Relay-Fallback sowie in Firefox und Safari – ausgewählte Fragen und Updates sofort.</li>
@@ -1670,7 +1811,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider font-semibold">v1.2.2 — Premium-Design & QoL-Features 🚀</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Quiz-Icons &amp; Emoji-Wähler:</strong> Du kannst nun beim Erstellen/Bearbeiten deiner Quizzes aus 30 passenden Emojis (z. B. 🎵 für Musik) ein passendes Icon wählen, welches auch im Community-Pool angezeigt wird.</li>
@@ -1686,7 +1827,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider font-semibold">v1.2.1 — Flexible Quiz-Auswahl & Spielabbruch 🎮</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Nachträgliche Quiz-Auswahl:</strong> Der Host kann nun auch nach der Raumerstellung und direkt in der aktiven Lobby die ausgewählten Quizzes bearbeiten und austauschen. Die Änderungen werden in Echtzeit für alle Spieler synchronisiert.</li>
@@ -1700,7 +1841,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v1.2 — Community-Pool & Favoriten 🌐</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Community-Pool:</strong> Veröffentliche deine fertigen Quiz-Vorlagen im globalen Pool. Entdecke, durchsuche und spiele Quizzes von anderen Spielern (auch ohne Anmeldung direkt nutzbar).</li>
@@ -1715,7 +1856,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v1.1 — Gameplay & Kommunikation 🚀</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">Juli 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Team-Chat im Team-Modus:</strong> Eigener, privater Team-Chat-Tab neben dem globalen Chat. Nachrichten dort sind exklusiv für Teammitglieder sichtbar und farblich in Teamfarben gestaltet. Neue Nachrichten auf inaktiven Tabs werden durch rote Benachrichtigungspunkte signalisiert.</li>
@@ -1730,7 +1871,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v1.0 — Der große Release 🎉</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">7. Juli 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">7. Juli 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Spielstart- & Spielende-Fanfare:</strong> Angenehme, warme Synthesizer-Melodien beim Start und Ende eines Spiels für ein immersiveres Spielerlebnis.</li>
@@ -1749,7 +1890,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.9 - Sound- & Musikunterstützung</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">24. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">24. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Audio-Upload & Editor:</strong> Lade MP3s bis 10 MB im Quiz-Creator hoch und bearbeite Start-/Endzeit (max. 10s Ausschnitt), Wiedergabe-Tempo und Tonhöhe völlig unabhängig voneinander.</li>
@@ -1763,7 +1904,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.8 - Spalten Drag & Drop & Limit-Erhöhung</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">22. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">22. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Kategorie Drag & Drop:</strong> Spalten (Kategorien) können nun im Quiz-Creator per Drag & Drop mit einem dedizierten Anfasser-Symbol flüssig horizontal verschoben und neu angeordnet werden.</li>
@@ -1775,7 +1916,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.7 - Dynamische Bildenthüllung</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">22. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">22. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Pixelungs-Reduzierung bei Fehlantworten:</strong> Optionale Einstellung, um Bilder bei jeder falschen Spielerantwort schrittweise zu enthüllen.</li>
@@ -1787,7 +1928,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.6 - Bild-Verpixelung & Quiz-Editor Feinschliff</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Bild-Verpixelung (Rate-Effekt):</strong> Optionale Verpixelung für Bilder im Quiz-Editor mit Schieberegler zur Stärkeregulierung. Das verpixelte Bild wird während der Frage-Phase angezeigt und erst bei Auflösung der Antwort enthüllt.</li>
@@ -1800,7 +1941,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.5 - Multi-Board & Medien-Upgrade</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Multi-Board-Unterstützung:</strong> Spiele über mehrere Runden hinweg hosten durch gleichzeitiges Auswählen von bis zu 3 Quiz-Vorlagen mit automatischer Rundenüberleitung.</li>
@@ -1813,7 +1954,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.9.0 - Sicherheits-Audit & Entwürfe</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Unfertige Quizzes speichern:</strong> Speichere unfertige Quizzes als Entwurf ab mit deutlicher visueller Markierung im Quiz-Creator.</li>
@@ -1826,7 +1967,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.8.5 - Sound-Effekte & Anpassungen</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Web Audio Sound-Effekte:</strong> Dynamische Sounds für Klicks, Buzzern, Timer und Antworten über eigenen Audio-Synthesizer mit Lautstärke-Widget.</li>
@@ -1839,7 +1980,7 @@
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
               <span class="text-sm font-black text-white uppercase tracking-wider">v0.8.0 - Passwort vergessen & Skalierung</span>
-              <span class="text-[10px] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
+              <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono">19. Juni 2026</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Passwort vergessen Funktion:</strong> Wiederherstellung des Kontos über selbst gewählte Sicherheitsfragen & Antworten.</li>
@@ -1979,12 +2120,18 @@
                     
                     <div class="flex items-center justify-between border-t border-white/5 pt-3 mt-1">
                       <div class="flex items-center gap-2">
-                        <span class="text-[10px] font-bold text-white/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
-                          {{ quiz.categoriesCount }} Kat.
-                        </span>
-                        <span class="text-[10px] font-bold text-white/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
-                          {{ quiz.questionsCount }} Fragen
-                        </span>
+                        @if (quiz.gameMode === 'was_letzte_preis') {
+                          <span class="text-[0.625rem] font-bold text-emerald-300 bg-emerald-500/15 px-2 py-1 rounded-md border border-emerald-500/25">
+                            🏷️ {{ quiz.questionsCount }} Produkte
+                          </span>
+                        } @else {
+                          <span class="text-[0.625rem] font-bold text-white/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
+                            {{ quiz.categoriesCount }} Kat.
+                          </span>
+                          <span class="text-[0.625rem] font-bold text-white/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
+                            {{ quiz.questionsCount }} Fragen
+                          </span>
+                        }
                       </div>
                       
                       <button
