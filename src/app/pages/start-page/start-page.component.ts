@@ -41,6 +41,15 @@ export class StartPageComponent implements OnDestroy {
   priceStyle = signal<'guess' | 'auction'>('guess'); // "Was letzte Preis?": Schätzen vs. Auktion mit Startbudget
   auctionBudget = signal('1100');
   auctionStep = signal('10');
+
+  onNumericInput(field: 'auctionBudget' | 'auctionStep', event: Event) {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = input.value.replace(/\D/g, '');
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+    }
+    this[field].set(digitsOnly);
+  }
   readonly auctionBudgetOptions = ['500', '800', '1000', '1100', '1200', '1500', '2000'];
   readonly auctionStepOptions = ['1', '5', '10', '25', '50', '100'];
 
@@ -70,6 +79,28 @@ export class StartPageComponent implements OnDestroy {
     if (this.settingsModalOpen()) { this.settingsModalOpen.set(false); return; }
     if (this.legalModalOpen()) { this.legalModalOpen.set(false); return; }
     if (this.patchNotesModalOpen()) { this.patchNotesModalOpen.set(false); return; }
+  }
+
+  // Window width measured in rem (the global UI scale lives in styles.css), so the check below is scale independent.
+  private viewportRem = signal(this.readViewportRem());
+
+  private readViewportRem(): number {
+    if (typeof window === 'undefined') return 120;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return window.innerWidth / rem;
+  }
+
+  /** When there is room beside the setup card, the header buttons float in the corner so the card can use the full height. */
+  overlayHeader = computed(() => {
+    const disconnected = this.p2pService.connectionState() === 'disconnected' || this.p2pService.connectionState() === 'error';
+    // card width (64rem host / 36rem join) + room for the header buttons on the right, mirrored on the left
+    const minRem = this.activeTab() === 'host' ? 102 : 74;
+    return disconnected && this.viewportRem() >= minRem;
+  });
+
+  @HostListener('window:resize')
+  onWindowResize() {
+    this.viewportRem.set(this.readViewportRem());
   }
 
   ngOnDestroy() {
@@ -374,6 +405,16 @@ export class StartPageComponent implements OnDestroy {
   selectTab(tab: 'join' | 'host') {
     this.activeTab.set(tab);
     this.joinError.set('');
+  }
+
+  private readonly gameModeOrder: GameMode[] = ['jeopardy', 'was_letzte_preis'];
+
+  /** Arrow switcher next to the logo: step through the available game modes (wraps around). */
+  cycleGameMode(direction: number) {
+    const list = this.gameModeOrder;
+    const idx = list.indexOf(this.selectedGameMode());
+    const next = list[(idx + direction + list.length) % list.length];
+    this.selectGameMode(next);
   }
 
   selectGameMode(mode: GameMode) {

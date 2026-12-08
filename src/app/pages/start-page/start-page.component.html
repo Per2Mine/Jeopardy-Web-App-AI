@@ -24,7 +24,9 @@
   }
 
   <!-- Top Right Utility & Auth Bar -->
-  <header class="w-full max-w-[90rem] 2xl:max-w-[105rem] mx-auto flex flex-wrap justify-end items-center gap-2.5 z-40 pb-2 px-1">
+  <header
+    class="w-full max-w-[90rem] 2xl:max-w-[105rem] mx-auto flex flex-wrap justify-end items-center gap-2.5 z-40 pb-2 px-1"
+    [class.setup-header-overlay]="overlayHeader()">
     <app-audio-settings></app-audio-settings>
     @let user = authService.currentUser();
     @if (user) {
@@ -34,7 +36,7 @@
           (click)="openSettingsModal()"
           class="flex items-center gap-1.5 hover:text-jeopardy-gold text-white transition-colors cursor-pointer"
           title="Account-Einstellungen">
-          <span class="text-xs font-bold max-w-[110px] truncate">{{ user.username }}</span>
+          <span class="text-xs font-bold max-w-[6.875rem] truncate">{{ user.username }}</span>
           <svg class="w-3.5 h-3.5 opacity-60 hover:opacity-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
@@ -67,81 +69,108 @@
   </header>
 
   <!-- Main Centered Content Wrapper -->
-  <div class="flex-1 w-full flex items-center justify-center relative z-10 py-1">
+  <div class="flex-1 w-full flex items-start justify-center relative z-10 pt-2 sm:pt-4 lg:pt-6 pb-2">
 
-  <!-- 1. DISCONNECTED / SETUP STATE (Responsive Multi-Screen 2-Column Layout) -->
+  <!-- 1. DISCONNECTED / SETUP STATE (centered single-column layout) -->
   @if (p2pService.connectionState() === 'disconnected' || p2pService.connectionState() === 'error') {
-    <div class="w-full max-w-[90rem] 2xl:max-w-[105rem] glass-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 xl:p-8 flex flex-col gap-5 xl:gap-6 animate-scale-in">
+    <div
+      class="setup-card w-full glass-surface rounded-3xl flex flex-col animate-scale-in"
+      [class.max-w-2xl]="activeTab() === 'join'"
+      [class.max-w-5xl]="activeTab() === 'host'">
 
-      <!-- Top Header Strip: Dynamic Logo + Mode Selector -->
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-white/8 pb-4 xl:pb-5">
-        <div class="flex flex-col items-center md:items-start gap-1">
-          <app-logo size="md" [clickable]="false" [mode]="selectedGameMode()"></app-logo>
-          <p class="text-xs sm:text-sm text-white/55 text-center md:text-left leading-snug">
-            {{ selectedGameMode() === 'was_letzte_preis'
-              ? 'Die Schätzshow rund um skurrile Preise & Inserate — ohne Überbieten!'
-              : 'Das ultimative Quizduell für deinen Spieleabend. Beitreten oder eigenes Spiel hosten.' }}
-          </p>
-        </div>
-
-        <!-- Compact Game Mode Selector -->
-        <div class="flex flex-col gap-1.5 shrink-0 w-full md:w-[26.875rem] xl:w-[31.25rem]">
-          <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/45 text-center md:text-left">
-            Spielmodus wählen
-          </span>
-          <div class="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              (click)="selectGameMode('jeopardy')"
-              [class]="'p-2.5 sm:p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer flex items-center gap-3 ' +
-                       (selectedGameMode() === 'jeopardy'
-                         ? 'bg-jeopardy-accent/20 border-jeopardy-accent shadow-md shadow-jeopardy-accent/15'
-                         : 'bg-black/25 border-white/8 hover:border-white/20 hover:bg-white/[0.03]')">
-              <span class="text-xl shrink-0">⚡</span>
-              <div class="min-w-0 flex-1">
-                <div class="text-xs sm:text-sm font-black text-white leading-tight">Jeopardy!</div>
-                <div class="text-[0.625rem] sm:text-[0.6875rem] text-white/50 leading-tight">Kategorien &amp; Buzzer</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              (click)="selectGameMode('was_letzte_preis')"
-              [class]="'p-2.5 sm:p-3 rounded-xl border text-left transition-all duration-200 cursor-pointer flex items-center gap-3 ' +
-                       (selectedGameMode() === 'was_letzte_preis'
-                         ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15'
-                         : 'bg-black/25 border-white/8 hover:border-white/20 hover:bg-white/[0.03]')">
-              <span class="text-xl shrink-0">🏷️</span>
-              <div class="min-w-0 flex-1">
-                <div class="text-xs sm:text-sm font-black text-white leading-tight">Was letzte Preis?</div>
-                <div class="text-[0.625rem] sm:text-[0.6875rem] text-white/50 leading-tight">Preise schätzen</div>
-              </div>
-            </button>
+      <!-- Logo Section with game mode arrows -->
+      <div class="setup-logo flex flex-col items-center gap-1">
+        <div class="flex items-center justify-center gap-2 sm:gap-5 w-full">
+          <button type="button" (click)="cycleGameMode(-1)" aria-label="Vorheriger Spielmodus" title="Spielmodus wechseln" class="mode-arrow-btn cursor-pointer">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg>
+          </button>
+          <div class="min-w-0 flex flex-col items-center">
+            <app-logo size="lg" [clickable]="false" [mode]="selectedGameMode()"></app-logo>
           </div>
+          <button type="button" (click)="cycleGameMode(1)" aria-label="Nächster Spielmodus" title="Spielmodus wechseln" class="mode-arrow-btn cursor-pointer">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg>
+          </button>
         </div>
+        <div class="flex items-center gap-2" role="group" aria-label="Spielmodus">
+          <span [class]="'w-1.5 h-1.5 rounded-full transition-all ' + (selectedGameMode() === 'jeopardy' ? 'bg-jeopardy-accent w-4' : 'bg-white/25')"></span>
+          <span [class]="'w-1.5 h-1.5 rounded-full transition-all ' + (selectedGameMode() === 'was_letzte_preis' ? 'bg-emerald-400 w-4' : 'bg-white/25')"></span>
+        </div>
+        @if (activeTab() === 'join') {
+          <p class="text-xs text-white/55 text-center max-w-md leading-snug">
+            {{ selectedGameMode() === 'was_letzte_preis'
+              ? 'Die Schätzshow rund um skurrile Preise & Inserate. Tritt bei oder hoste dein eigenes Spiel.'
+              : 'Das ultimative Quizduell für deinen Spieleabend. Tritt einem Raum bei oder hoste dein eigenes Spiel.' }}
+          </p>
+        }
       </div>
 
-      <!-- 2-Column Main Body -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-7 items-stretch">
-
-        <!-- LEFT COLUMN: 3D-Avatar & Profil (no auth buttons here) -->
-        <div class="lg:col-span-5 xl:col-span-4 flex flex-col justify-between gap-4 p-4 sm:p-5 bg-black/20 border border-white/8 rounded-2xl shadow-inner">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">
-              1. 3D-Avatar &amp; Profil
-            </h3>
-            <span class="text-[0.625rem] font-bold uppercase tracking-wider text-jeopardy-gold/80 bg-jeopardy-gold/10 border border-jeopardy-gold/20 px-2.5 py-0.5 rounded-full">
-              {{ currentAccessoryLabel() }}
-            </span>
+      <!-- Mode Selector Tabs (Join vs Host) -->
+          <div role="tablist" class="flex p-1 bg-black/25 rounded-2xl border border-white/8">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'join'"
+              (click)="selectTab('join')"
+              [class]="'flex-1 py-2 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
+                       (activeTab() === 'join' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
+              Spiel beitreten
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'host'"
+              (click)="selectTab('host')"
+              [class]="'flex-1 py-2 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
+                       (activeTab() === 'host' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
+              Spiel hosten
+            </button>
           </div>
 
-          <!-- Avatar Showcase + labeled steppers -->
-          <div class="flex flex-col items-center gap-3 py-1"
+      <!-- Common Profile Setup (3D Avatar, Name & Color) -->
+      <div class="setup-profile flex flex-col bg-black/20 border border-white/8 rounded-2xl shadow-inner">
+        <div class="hide-short flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">
+            1. 3D-Avatar &amp; Profil einrichten
+          </h3>
+          <span class="text-[0.625rem] font-bold uppercase tracking-wider text-jeopardy-gold/80 bg-jeopardy-gold/10 border border-jeopardy-gold/20 px-2.5 py-0.5 rounded-full">
+            Accessoire: {{ currentAccessoryLabel() }}
+          </span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center gap-5">
+          <!-- Left side: 3D Avatar Showcase & 4-Row Symmetrical Customizer (Accessory, Eyes, Mouth, Body) -->
+          <div class="relative w-[14rem] h-[11.375rem] flex items-center justify-between shrink-0 select-none"
                [style.--selected-color]="selectedColor()"
                [style.--selected-color-glow]="selectedColor() + '66'">
-            <div class="relative w-36 sm:w-40 h-36 sm:h-40 flex items-center justify-center shrink-0 select-none">
+            <!-- Left Column: Back Arrow Buttons (Accessory, Eyes, Mouth, Shape) -->
+            <div class="flex flex-col justify-between h-full py-1.5 z-10">
+              <button type="button" (click)="cycleAccessory(-1)" aria-label="Vorheriges Accessoire" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Accessoire / Hut ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M14 18l-6-6 6-6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleEyes(-1)" aria-label="Vorherige Augen" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Augen ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M14 18l-6-6 6-6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleMouth(-1)" aria-label="Vorheriger Mund" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Mund ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M14 18l-6-6 6-6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleBase(-1)" aria-label="Vorherige Körperform" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Körperform ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M14 18l-6-6 6-6" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Center Column: Glowing 3D Pedestal Hexagon inside Wobbly Circle -->
+            <div class="relative w-40 h-40 flex items-center justify-center shrink-0">
               <div class="absolute inset-0 wobbly-circle border border-white/10 transition-all duration-500"></div>
-              <div class="relative w-[9rem] sm:w-[10rem] h-[9rem] sm:h-[10rem] flex items-center justify-center">
+
+              <div class="relative w-[10rem] h-[10rem] flex items-center justify-center">
                 <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full filter drop-shadow-[0_0_16px_var(--selected-color-glow)]" aria-hidden="true">
                   <path
                     d="M 50 6 A 6 6 0 0 1 55 8.9 L 85 26.2 A 6 6 0 0 1 88 31.4 L 88 68.6 A 6 6 0 0 1 85 73.8 L 55 91.1 A 6 6 0 0 1 45 91.1 L 15 73.8 A 6 6 0 0 1 12 68.6 L 12 31.4 A 6 6 0 0 1 15 26.2 L 45 8.9 A 6 6 0 0 1 50 6 Z"
@@ -151,56 +180,49 @@
                     stroke-opacity="0.35"
                   />
                 </svg>
+
+                <!-- Glowing 3D Stage Pedestal -->
                 <div class="avatar-pedestal absolute bottom-5 w-24 h-6 rounded-full blur-sm pointer-events-none"></div>
-                <div class="relative z-10 flex items-center justify-center w-[7.75rem] h-[7.75rem]" [class.avatar-pop]="avatarPop()">
+
+                <!-- 3D Avatar Preview -->
+                <div class="relative z-10 flex items-center justify-center w-[7rem] h-[7rem]" [class.avatar-pop]="avatarPop()">
                   <app-avatar
                     [color]="selectedColor()"
                     [avatar]="selectedAvatar()"
                     [name]="playerName()"
-                    [size]="124"
+                    [size]="112"
                   ></app-avatar>
                 </div>
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-x-5 gap-y-1 w-full max-w-[19rem]">
-              <div class="avatar-stepper" title="Körperform ändern">
-                <button type="button" (click)="cycleBase(-1)" aria-label="Körper: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
-                <span class="avatar-stepper-label">
-                  <span class="avatar-stepper-name">Körper</span>
-                  <span class="avatar-stepper-count">{{ avatarBase() + 1 }}/8</span>
-                </span>
-                <button type="button" (click)="cycleBase(1)" aria-label="Körper: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
-              </div>
-              <div class="avatar-stepper" title="Augen ändern">
-                <button type="button" (click)="cycleEyes(-1)" aria-label="Augen: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
-                <span class="avatar-stepper-label">
-                  <span class="avatar-stepper-name">Augen</span>
-                  <span class="avatar-stepper-count">{{ avatarEyes() + 1 }}/12</span>
-                </span>
-                <button type="button" (click)="cycleEyes(1)" aria-label="Augen: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
-              </div>
-              <div class="avatar-stepper" title="Mund ändern">
-                <button type="button" (click)="cycleMouth(-1)" aria-label="Mund: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
-                <span class="avatar-stepper-label">
-                  <span class="avatar-stepper-name">Mund</span>
-                  <span class="avatar-stepper-count">{{ avatarMouth() + 1 }}/10</span>
-                </span>
-                <button type="button" (click)="cycleMouth(1)" aria-label="Mund: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
-              </div>
-              <div class="avatar-stepper" title="Accessoire / Hut ändern">
-                <button type="button" (click)="cycleAccessory(-1)" aria-label="Hut: zurück" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18l-6-6 6-6" /></svg></button>
-                <span class="avatar-stepper-label">
-                  <span class="avatar-stepper-name">Hut</span>
-                  <span class="avatar-stepper-count">{{ avatarAccessory() + 1 }}/8</span>
-                </span>
-                <button type="button" (click)="cycleAccessory(1)" aria-label="Hut: weiter" class="avatar-stepper-btn cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg></button>
-              </div>
+            <!-- Right Column: Forward Arrow Buttons (Accessory, Eyes, Mouth, Shape) -->
+            <div class="flex flex-col justify-between h-full py-1.5 z-10">
+              <button type="button" (click)="cycleAccessory(1)" aria-label="Nächstes Accessoire" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Accessoire / Hut ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleEyes(1)" aria-label="Nächste Augen" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Augen ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleMouth(1)" aria-label="Nächster Mund" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Mund ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
+              </button>
+              <button type="button" (click)="cycleBase(1)" aria-label="Nächste Körperform" class="arrow-nav-btn w-7 h-7 cursor-pointer" title="Körperform ändern">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
+              </button>
             </div>
           </div>
 
-          <!-- Name Input & Colors -->
-          <div class="flex flex-col gap-3">
+          <!-- Right side: Name Input, Predefined Colors -->
+          <div class="flex-1 w-full flex flex-col gap-3">
             <app-input
               label="Dein Name"
               placeholder="z.B. QuizMaster"
@@ -209,21 +231,26 @@
               [disabled]="authService.currentUser() !== null">
             </app-input>
 
+            <!-- Predefined Colors Selection -->
             <div class="flex flex-col gap-1.5">
               <div class="flex justify-between items-center">
                 <span class="text-[0.625rem] font-bold text-white/45 uppercase tracking-widest">Farbauswahl</span>
+
+                <!-- Random Button (Zufall) with Sparkles Icon -->
                 <button
                   type="button"
                   (click)="randomizeAvatar()"
-                  class="group flex items-center gap-1.5 px-2.5 py-0.5 bg-white/[0.06] border border-white/12 rounded-full text-[0.625rem] text-white/85 hover:text-jeopardy-gold hover:bg-jeopardy-gold/10 hover:border-jeopardy-gold/30 font-semibold cursor-pointer transition-all active:scale-95"
-                  title="Zufälliges Aussehen würfeln">
-                  <svg class="w-3 h-3 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  class="group flex items-center gap-1.5 px-3 py-1 bg-white/[0.06] border border-white/12 rounded-full text-[0.625rem] text-white/85 hover:text-jeopardy-gold hover:bg-jeopardy-gold/10 hover:border-jeopardy-gold/30 font-semibold cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jeopardy-gold/60 shadow-sm active:scale-95"
+                  title="Zufälliges Aussehen würfeln"
+                >
+                  <svg class="w-3.5 h-3.5 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
                   </svg>
                   <span>Zufall</span>
                 </button>
               </div>
 
+              <!-- Custom linear-gradient range slider -->
               <div class="relative flex items-center h-4 w-full">
                 <input
                   type="range"
@@ -237,36 +264,42 @@
                 />
               </div>
 
-              <div class="flex flex-wrap justify-between gap-1.5 mt-0.5">
+              <!-- 6 Glowing Rounded Hexagon presets -->
+              <div class="flex flex-nowrap justify-between gap-1 mt-1">
                 @for (color of presetColors; track color.hex) {
                   <button
                     type="button"
                     (click)="selectColor(color.hex)"
-                    class="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center transition-all duration-300 transform hover:scale-110 focus:outline-none preset-hexagon"
+                    class="relative w-9 h-9 flex items-center justify-center transition-all duration-300 transform hover:scale-110 focus:outline-none preset-hexagon"
                     [style.--preset-glow]="selectedColor() === color.hex ? color.hex + 'cc' : 'transparent'"
-                    [title]="color.name">
+                    [title]="color.name"
+                  >
                     <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full"
                          [style.filter]="selectedColor() === color.hex ? 'drop-shadow(0 0 8px ' + color.hex + ')' : 'none'">
-                      <polygon
-                        points="50,10 84,30 84,70 50,90 16,70 16,30"
-                        [attr.fill]="color.hex"
-                        [attr.stroke]="color.hex"
-                        stroke-width="12"
+                      <!-- Main hexagon shape with color match stroke to round corners -->
+                      <polygon 
+                        points="50,10 84,30 84,70 50,90 16,70 16,30" 
+                        [attr.fill]="color.hex" 
+                        [attr.stroke]="color.hex" 
+                        stroke-width="12" 
                         stroke-linejoin="round"
                       />
+                      <!-- Selection overlay ring -->
                       @if (selectedColor() === color.hex) {
-                        <polygon
-                          points="50,10 84,30 84,70 50,90 16,70 16,30"
-                          fill="none"
-                          stroke="#ffffff"
-                          stroke-width="6"
+                        <polygon 
+                          points="50,10 84,30 84,70 50,90 16,70 16,30" 
+                          fill="none" 
+                          stroke="#ffffff" 
+                          stroke-width="6" 
                           stroke-linejoin="round"
                         />
                       }
                     </svg>
+                    
+                    <!-- Tiny checkmark icon if selected -->
                     @if (selectedColor() === color.hex) {
-                      <div class="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-white text-black rounded-full flex items-center justify-center shadow-md z-10">
-                        <svg class="w-2 h-2" fill="none" stroke="currentColor" stroke-width="4.5" viewBox="0 0 24 24">
+                      <div class="absolute -top-0.5 -right-0.5 w-4 h-4 bg-white text-black rounded-full flex items-center justify-center shadow-md z-10">
+                        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="4.5" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"></path>
                         </svg>
                       </div>
@@ -277,79 +310,36 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- RIGHT COLUMN: Join / Host Tabs & Forms -->
-        <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
-          <!-- Mode Selector Tabs (Join vs Host) -->
-          <div role="tablist" class="flex p-1 bg-black/25 rounded-2xl border border-white/8">
-            <button
-              type="button"
-              role="tab"
-              [attr.aria-selected]="activeTab() === 'join'"
-              (click)="selectTab('join')"
-              [class]="'flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
-                       (activeTab() === 'join' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
-              Spiel beitreten
-            </button>
-            <button
-              type="button"
-              role="tab"
-              [attr.aria-selected]="activeTab() === 'host'"
-              (click)="selectTab('host')"
-              [class]="'flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ' +
-                       (activeTab() === 'host' ? 'bg-gradient-to-b from-blue-500 to-jeopardy-accent text-white shadow-lg shadow-jeopardy-accent/30 border border-blue-400/25' : 'text-white/60 hover:text-white hover:bg-white/5')">
-              Spiel hosten
-            </button>
-          </div>
-
+      <!-- Active Tab Forms -->
+      <div class="setup-stack flex flex-col">
           <!-- JOIN ROOM FORM -->
           @if (activeTab() === 'join') {
-            <div class="relative overflow-hidden flex-1 flex flex-col justify-center gap-6 p-5 sm:p-7 xl:p-9 bg-black/20 border border-white/8 rounded-2xl">
-              <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-56 rounded-full bg-jeopardy-accent/20 blur-3xl" aria-hidden="true"></div>
-
-              <div class="relative flex flex-col items-center text-center gap-3">
-                <div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-jeopardy-gold-light to-jeopardy-gold flex items-center justify-center shadow-[0_8px_30px_-6px_rgba(241,184,20,0.55)] animate-float-gentle">
-                  <svg class="w-7 h-7 text-jeopardy-dark" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 012 2v3a2 2 0 000 4v3a2 2 0 01-2 2H5a2 2 0 01-2-2v-3a2 2 0 000-4V7a2 2 0 012-2z" /></svg>
-                </div>
-                <div class="flex flex-col gap-1">
-                  <h3 class="text-xl sm:text-2xl font-black tracking-tight text-white">
-                    Bereit zum Mitspielen?
-                  </h3>
-                  <p class="text-xs sm:text-sm text-white/50 max-w-sm">
-                    Gib den 6-stelligen Raumcode deines Hosts ein. Der Spielmodus wird automatisch übernommen.
-                  </p>
-                </div>
-              </div>
-
-              <div class="relative w-full max-w-md mx-auto flex flex-col gap-4">
-                <app-input
-                  label="Raumcode"
-                  placeholder="6-stelliger Code"
-                  [(value)]="roomCode"
-                  [error]="joinError()"
-                  [maxLength]="6"
-                  [showCounter]="false"
-                  (enterPressed)="onJoinSubmit()">
-                </app-input>
-
-                <app-button
-                  variant="primary"
-                  size="lg"
-                  [fullWidth]="true"
-                  (click)="onJoinSubmit()">
-                  Raum beitreten
-                </app-button>
-              </div>
-
-              <p class="relative text-center text-[0.6875rem] text-white/35">
-                Den Code teilt dir dein Host mit.
-              </p>
+            <div class="setup-stack flex flex-col animate-fade-in">
+              <h3 class="text-xs font-bold uppercase tracking-widest text-white/45">2. Raumcode eingeben</h3>
+              <app-input
+                label="Raumcode"
+                placeholder="6-stelliger Code"
+                [(value)]="roomCode"
+                [error]="joinError()"
+                [maxLength]="6"
+                [showCounter]="false"
+                (enterPressed)="onJoinSubmit()">
+              </app-input>
+              <app-button
+                variant="primary"
+                size="lg"
+                [fullWidth]="true"
+                (click)="onJoinSubmit()">
+                Raum beitreten
+              </app-button>
             </div>
           }
 
           <!-- HOST ROOM FORM (Compact, Fits Viewport) -->
           @if (activeTab() === 'host') {
-            <div class="flex-1 flex flex-col justify-between gap-3.5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
               <!-- Compact Room Settings -->
               <div class="flex flex-col gap-3 p-3.5 bg-black/20 border border-white/8 rounded-2xl">
                 <div class="flex items-center justify-between">
@@ -364,27 +354,26 @@
                 @if (selectedGameMode() === 'was_letzte_preis') {
                   <!-- Play style: classic guessing vs. auction with start budget -->
                   <div class="flex flex-col gap-2" role="radiogroup" aria-label="Spielstil">
-                    <span class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">Spielstil</span>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
                         role="radio"
                         [attr.aria-checked]="priceStyle() === 'guess'"
+                        title="Alle tippen den Preis, am nächsten dran gewinnt Punkte."
                         (click)="priceStyle.set('guess')"
-                        [class]="'text-left p-3 rounded-xl border transition-all cursor-pointer ' +
+                        [class]="'text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ' +
                                  (priceStyle() === 'guess' ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15' : 'bg-black/25 border-white/10 hover:border-white/25')">
                         <div class="text-xs font-black text-white">🎯 Preise schätzen</div>
-                        <div class="text-[0.6875rem] text-white/55 mt-0.5 leading-snug">Alle tippen den Preis, am nächsten dran gewinnt Punkte.</div>
                       </button>
                       <button
                         type="button"
                         role="radio"
                         [attr.aria-checked]="priceStyle() === 'auction'"
+                        title="Alle bieten mit gleichem Budget, am Ende werden die echten Preise aufgedeckt."
                         (click)="priceStyle.set('auction')"
-                        [class]="'text-left p-3 rounded-xl border transition-all cursor-pointer ' +
+                        [class]="'text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ' +
                                  (priceStyle() === 'auction' ? 'bg-jeopardy-gold/15 border-jeopardy-gold shadow-md shadow-jeopardy-gold/10' : 'bg-black/25 border-white/10 hover:border-white/25')">
                         <div class="text-xs font-black text-white">🔨 Auktion (Startbudget)</div>
-                        <div class="text-[0.6875rem] text-white/55 mt-0.5 leading-snug">Alle bieten mit gleichem Budget, am Ende werden die echten Preise aufgedeckt.</div>
                       </button>
                     </div>
 
@@ -392,19 +381,29 @@
                       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
                         <div class="flex flex-col gap-1">
                           <label for="auction-budget" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Startbudget</label>
-                          <select id="auction-budget" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 rounded-xl text-sm text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="auctionBudget()" (change)="auctionBudget.set($any($event.target).value)">
-                            @for (b of auctionBudgetOptions; track b) {
-                              <option [value]="b" [selected]="b === auctionBudget()">{{ b }} €</option>
-                            }
-                          </select>
+                          <div class="relative">
+                            <input
+                              id="auction-budget"
+                              type="text"
+                              inputmode="numeric"
+                              class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 pr-8 rounded-xl text-sm text-white transition-all duration-200"
+                              [value]="auctionBudget()"
+                              (input)="onNumericInput('auctionBudget', $event)" />
+                            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-white/50">€</span>
+                          </div>
                         </div>
                         <div class="flex flex-col gap-1">
                           <label for="auction-step" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Gebotsschritt</label>
-                          <select id="auction-step" class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 rounded-xl text-sm text-white transition-all duration-200 cursor-pointer [&>option]:bg-[#0a194f] [&>option]:text-white" [value]="auctionStep()" (change)="auctionStep.set($any($event.target).value)">
-                            @for (st of auctionStepOptions; track st) {
-                              <option [value]="st" [selected]="st === auctionStep()">{{ st }} €</option>
-                            }
-                          </select>
+                          <div class="relative">
+                            <input
+                              id="auction-step"
+                              type="text"
+                              inputmode="numeric"
+                              class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 pr-8 rounded-xl text-sm text-white transition-all duration-200"
+                              [value]="auctionStep()"
+                              (input)="onNumericInput('auctionStep', $event)" />
+                            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-white/50">€</span>
+                          </div>
                         </div>
                       </div>
                     }
@@ -413,7 +412,7 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <!-- Max Players / Teams -->
-                  <div class="flex flex-col gap-1 justify-center">
+                  <div class="flex flex-col gap-1 justify-end">
                     <label class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">
                       {{ teamMode() && selectedGameMode() === 'jeopardy' ? 'Anzahl Teams' : 'Max. Spieler' }}:
                       <span class="text-jeopardy-gold font-extrabold ml-1">{{ maxPlayers() }}</span>
@@ -429,9 +428,9 @@
                   </div>
 
                   <!-- Buzzer / Guess Timeout -->
-                  <div class="flex flex-col gap-1 justify-center">
+                  <div class="flex flex-col gap-1 justify-end">
                     <label class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider select-none">
-                      {{ selectedGameMode() === 'was_letzte_preis' ? (priceStyle() === 'auction' ? 'Bietzeit (nach letztem Gebot)' : 'Schätzzeit') : 'Antwortzeit' }}:
+                      {{ selectedGameMode() === 'was_letzte_preis' ? (priceStyle() === 'auction' ? 'Bietzeit' : 'Schätzzeit') : 'Antwortzeit' }}:
                       <span class="text-jeopardy-gold font-extrabold ml-1">{{ formatBuzzerTimeout(buzzerTimeout()) }}</span>
                     </label>
                     <input
@@ -448,7 +447,7 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   @if (selectedGameMode() === 'jeopardy') {
-                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
+                    <div class="flex items-center px-3 py-1 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
                       <app-toggle
                         label="Team-Modus"
                         [checked]="teamMode()"
@@ -456,7 +455,7 @@
                         class="w-full">
                       </app-toggle>
                     </div>
-                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
+                    <div class="flex items-center px-3 py-1 bg-jeopardy-blue/10 border border-white/5 rounded-lg">
                       <app-toggle
                         label="Punktabzug bei Fehler"
                         [checked]="deductPointsOnWrong()"
@@ -465,7 +464,7 @@
                       </app-toggle>
                     </div>
                     @if (deductPointsOnWrong()) {
-                      <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
+                      <div class="flex items-center px-3 py-1 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
                         <app-toggle
                           label="Punktabzug bei Zeitablauf"
                           [checked]="deductPointsOnTimeout()"
@@ -476,7 +475,7 @@
                     }
                   } @else {
                     @if (priceStyle() === 'guess') {
-                      <div class="flex items-center p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
+                      <div class="flex items-center px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
                         <app-toggle
                           label="Nicht überbieten (Overbid = 0)"
                           [checked]="priceOverbidRule()"
@@ -488,7 +487,7 @@
                   }
 
                   @if (buzzerTimeout() !== '0') {
-                    <div class="flex items-center p-2.5 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
+                    <div class="flex items-center px-3 py-1 bg-jeopardy-blue/10 border border-white/5 rounded-lg animate-fade-in">
                       <app-toggle
                         label="Timer auto. starten"
                         [checked]="autoStartTimer()"
@@ -549,7 +548,7 @@
                   </span>
                 }
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5 max-h-[210px] xl:max-h-[260px] 2xl:max-h-[320px] overflow-y-auto p-1 pr-1.5 scrollbar-thin">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[12.5rem] overflow-y-auto p-1 pr-1.5 scrollbar-thin">
                   @for (tmpl of filteredQuizTemplates(); track tmpl.id) {
                     @let isIncomplete = tmpl.userEmail && !quizService.isQuizComplete(tmpl);
                     @let selectedIdx = selectedTemplates().indexOf(tmpl.id);
@@ -650,6 +649,7 @@
               </div>
 
               <app-button
+                class="md:col-span-2"
                 variant="primary"
                 size="lg"
                 [fullWidth]="true"
@@ -658,21 +658,19 @@
               </app-button>
 
               @if (joinError()) {
-                <p role="alert" class="text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-fade-in">
+                <p role="alert" class="md:col-span-2 text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-fade-in">
                   <span>⚠️</span>
                   <span>{{ joinError() }}</span>
                 </p>
               } @else if (showTemplateWarning()) {
-                <p role="alert" class="text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-pulse">
+                <p role="alert" class="md:col-span-2 text-xs text-red-400 text-center font-bold select-none flex items-center justify-center gap-1.5 animate-pulse">
                   <span>⚠️</span>
                   <span>Wähle mindestens eine Vorlage aus, bevor du einen Spielraum erstellst.</span>
                 </p>
               }
             </div>
           }
-        </div>
       </div>
-
     </div>
   }
 
@@ -818,7 +816,7 @@
               </button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto p-1.5 pr-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[18.75rem] overflow-y-auto p-1.5 pr-2">
               @for (tmpl of filteredQuizTemplates(); track tmpl.id) {
                 @let isIncomplete = tmpl.userEmail && !quizService.isQuizComplete(tmpl);
                 @let selectedIdx = selectedTemplates().indexOf(tmpl.id);
@@ -911,7 +909,7 @@
                 </div>
 
                 <!-- Team Members list -->
-                <div class="flex flex-col gap-2 min-h-[40px] justify-center">
+                <div class="flex flex-col gap-2 min-h-[2.5rem] justify-center">
                   @if (teamPlayers.length === 0) {
                     <span class="text-xs text-white/30 italic text-center py-2">Dieses Team ist noch leer.</span>
                   } @else {
@@ -2162,7 +2160,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
               </svg>
             </button>
-            <span class="text-xs font-bold text-white/70 px-2 min-w-[110px] text-center inline-block select-none">
+            <span class="text-xs font-bold text-white/70 px-2 min-w-[6.875rem] text-center inline-block select-none">
               Seite <span class="text-white font-extrabold">{{ communityPage() }}</span> von <span class="text-white font-extrabold">{{ communityTotalPages() }}</span>
             </span>
             <button 

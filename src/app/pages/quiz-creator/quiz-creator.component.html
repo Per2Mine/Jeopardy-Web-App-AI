@@ -94,7 +94,7 @@
                     Schließen
                   </button>
                 </div>
-                <div class="grid grid-cols-5 gap-1.5 max-h-[160px] overflow-y-auto pr-1 scrollbar-thin">
+                <div class="grid grid-cols-5 gap-1.5 max-h-[10rem] overflow-y-auto pr-1 scrollbar-thin">
                   @for (ic of selectableIcons; track ic) {
                     <button 
                       type="button"
@@ -317,7 +317,7 @@
           <button
             type="button"
             (click)="addPriceItem()"
-            class="rounded-2xl border border-dashed border-white/15 hover:border-emerald-400/60 bg-white/[0.02] hover:bg-emerald-500/[0.05] p-6 flex flex-col items-center justify-center gap-2 min-h-[148px] cursor-pointer transition-all group">
+            class="rounded-2xl border border-dashed border-white/15 hover:border-emerald-400/60 bg-white/[0.02] hover:bg-emerald-500/[0.05] p-6 flex flex-col items-center justify-center gap-2 min-h-[9.25rem] cursor-pointer transition-all group">
             <div class="w-10 h-10 rounded-full bg-emerald-500/15 group-hover:bg-emerald-500/25 flex items-center justify-center text-emerald-300">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
@@ -334,7 +334,7 @@
         cdkDropList
         cdkDropListOrientation="horizontal"
         (cdkDropListDropped)="onDropCdk($event)"
-        [style.--grid-cols-dynamic]="'repeat(' + (categories().length < 10 ? categories().length + 1 : categories().length) + ', minmax(' + (categories().length > 5 ? '205px' : '180px') + ', 1fr))'"
+        [style.--grid-cols-dynamic]="'repeat(' + (categories().length < 10 ? categories().length + 1 : categories().length) + ', minmax(' + (categories().length > 5 ? '12.8125rem' : '11.25rem') + ', 1fr))'"
         class="grid grid-cols-1 sm:grid dynamic-quiz-grid gap-4">
         @for (cat of categories(); track $index; let cIndex = $index) {
           <div 
@@ -423,7 +423,7 @@
           <button 
             type="button"
             (click)="addCategory()"
-            class="flex flex-col items-center justify-center gap-3 p-6 bg-white/[0.02] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/50 border-dashed rounded-2xl cursor-pointer min-h-[300px] transition-all duration-300 group">
+            class="flex flex-col items-center justify-center gap-3 p-6 bg-white/[0.02] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/50 border-dashed rounded-2xl cursor-pointer min-h-[18.75rem] transition-all duration-300 group">
             <div class="w-12 h-12 rounded-full bg-jeopardy-accent/15 group-hover:bg-jeopardy-accent/25 flex items-center justify-center text-jeopardy-accent transition-colors">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
@@ -565,7 +565,7 @@
               </div>
             </div>
 
-            <label class="flex items-center gap-2.5 p-3 bg-black/30 border border-white/10 rounded-xl cursor-pointer select-none h-[46px]">
+            <label class="flex items-center gap-2.5 p-3 bg-black/30 border border-white/10 rounded-xl cursor-pointer select-none h-[2.875rem]">
               <input
                 type="checkbox"
                 [checked]="modalPriceNegotiable()"
@@ -630,14 +630,14 @@
               </div>
             }
             @if (modalImage()) {
-              <div class="relative group rounded-2xl overflow-hidden border border-white/10 bg-black/40 p-2 flex items-center justify-center min-h-[120px] max-h-[260px]">
+              <div class="relative group rounded-2xl overflow-hidden border border-white/10 bg-black/40 p-2 flex items-center justify-center min-h-[7.5rem] max-h-[16.25rem]">
                 <app-pixelated-image
                   [src]="modalImage()"
                   [pixelate]="modalPixelate()"
                   [strength]="modalPixelateStrength()"
                   [zoom]="modalZoom()"
                   [rotation]="modalRotation()"
-                  customClass="max-h-[240px] w-auto object-contain rounded-xl">
+                  customClass="max-h-[15rem] w-auto object-contain rounded-xl">
                 </app-pixelated-image>
                 <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
                   <button
@@ -757,14 +757,14 @@
 
             @if (modalImage()) {
               <!-- Image Preview State -->
-              <div class="relative group rounded-2xl overflow-hidden border border-white/10 bg-black/40 p-2 flex items-center justify-center min-h-[120px] max-h-[320px]">
+              <div class="relative group rounded-2xl overflow-hidden border border-white/10 bg-black/40 p-2 flex items-center justify-center min-h-[7.5rem] max-h-[20rem]">
                 <app-pixelated-image 
                   [src]="modalImage()" 
                   [pixelate]="modalPixelate()"
                   [strength]="modalPixelateStrength()"
                   [zoom]="modalZoom()"
                   [rotation]="modalRotation()"
-                  customClass="max-h-[300px] w-auto object-contain rounded-xl"
+                  customClass="max-h-[18.75rem] w-auto object-contain rounded-xl"
                 ></app-pixelated-image>
 
                 <!-- Hover Overlay with Actions -->
