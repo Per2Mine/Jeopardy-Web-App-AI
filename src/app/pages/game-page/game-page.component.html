@@ -104,7 +104,7 @@
                   }
                   <div class="flex flex-col min-w-0 text-left">
                     <span class="text-[0.625rem] font-bold uppercase tracking-wider text-white/45 leading-tight">Auswahl</span>
-                    <span class="text-xs font-bold text-white/90 truncate max-w-[260px]">
+                    <span class="text-xs font-bold text-white/90 truncate max-w-[16.25rem]">
                       {{ getSelectionStatusText() }}
                     </span>
                   </div>
@@ -123,13 +123,13 @@
           <div class="relative w-full">
             <div class="w-full overflow-x-auto p-2 pb-3 scrollbar-thin">
               <div 
-                [style.grid-template-columns]="'repeat(' + categories.length + ', minmax(' + (categories.length > 6 ? '135px' : '110px') + ', 1fr))'"
+                [style.grid-template-columns]="'repeat(' + categories.length + ', minmax(' + (categories.length > 6 ? '8.4375rem' : '6.875rem') + ', 1fr))'"
                 class="grid gap-2.5 sm:gap-3 md:gap-4 lg:gap-5 transition-all duration-300"
                 [class.blur-sm]="p2pService.isHost() && hasNextBoard()">
               
                 <!-- Category Headers -->
                 @for (cat of categories; track catIdx; let catIdx = $index) {
-                  <div class="jeopardy-cat-header border border-jeopardy-accent/35 rounded-xl p-2.5 sm:p-3 flex items-center justify-center text-center font-extrabold text-[0.625rem] sm:text-xs md:text-sm lg:text-base uppercase tracking-wider text-white min-h-[54px] md:min-h-[72px] lg:min-h-[82px] break-words [word-break:break-word] w-full overflow-hidden">
+                  <div class="jeopardy-cat-header border border-jeopardy-accent/35 rounded-xl p-2.5 sm:p-3 flex items-center justify-center text-center font-extrabold text-[0.625rem] sm:text-xs md:text-sm lg:text-base uppercase tracking-wider text-white min-h-[3.375rem] md:min-h-[4.5rem] lg:min-h-[5.125rem] break-words [word-break:break-word] w-full overflow-hidden">
                     {{ cat.name }}
                   </div>
                 }
@@ -142,7 +142,7 @@
 
                     @if (answered) {
                       <!-- Played or empty question card -->
-                      <div class="jeopardy-tile-answered border border-white/[0.04] opacity-35 flex items-center justify-center rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px]">
+                      <div class="jeopardy-tile-answered border border-white/[0.04] opacity-35 flex items-center justify-center rounded-xl min-h-[3.25rem] sm:min-h-[4.25rem] md:min-h-[5.375rem] lg:min-h-[6rem]">
                         @if (question) {
                           <svg class="w-5 h-5 text-white/30" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
@@ -162,7 +162,7 @@
                           [style.border-color]="hasVotes ? getCardBorderColor(catIdx, rowIdx) : ''"
                           [style.box-shadow]="hasVotes ? '0 0 18px ' + getCardBorderColor(catIdx, rowIdx) + '45' : ''"
                           [attr.aria-label]="cat.name + ' für ' + question.value + ' Dollar'"
-                          [class]="'jeopardy-tile jeopardy-tile-clickable shimmer-hover border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold cursor-pointer relative overflow-hidden ' + 
+                          [class]="'jeopardy-tile jeopardy-tile-clickable shimmer-hover border rounded-xl min-h-[3.25rem] sm:min-h-[4.25rem] md:min-h-[5.375rem] lg:min-h-[6rem] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold cursor-pointer relative overflow-hidden ' + 
                                    (hasVotes ? 'border-2' : 'border-white/12 hover:border-jeopardy-accent/70')">
                           
                           <span class="relative z-10">{{ question.value }} $</span>
@@ -188,7 +188,7 @@
                         <div 
                           [style.border-color]="hasVotes ? getCardBorderColor(catIdx, rowIdx) : ''"
                           [style.box-shadow]="hasVotes ? '0 0 18px ' + getCardBorderColor(catIdx, rowIdx) + '45' : ''"
-                          [class]="'jeopardy-tile border rounded-xl min-h-[52px] sm:min-h-[68px] md:min-h-[86px] lg:min-h-[96px] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold relative ' + 
+                          [class]="'jeopardy-tile border rounded-xl min-h-[3.25rem] sm:min-h-[4.25rem] md:min-h-[5.375rem] lg:min-h-[6rem] flex flex-col items-center justify-center font-black text-lg sm:text-xl md:text-2xl lg:text-[1.625rem] text-jeopardy-gold relative ' + 
                                    (hasVotes ? 'border-2' : 'border-white/10')">
                           
                           <span>{{ question.value }} $</span>
@@ -825,7 +825,7 @@
           </div>
 
           <!-- Question Text & Optional Image / Audio -->
-          <div class="w-full py-5 sm:py-6 flex flex-col items-center justify-center min-h-[140px] text-center border-b border-white/8 gap-6">
+          <div class="w-full py-5 sm:py-6 flex flex-col items-center justify-center min-h-[8.75rem] text-center border-b border-white/8 gap-6">
             @if (activeQ?.image) {
               <div class="relative group max-w-full">
                 <!-- Audio Badge Overlay -->
@@ -849,7 +849,7 @@
                   [strength]="activeQ?.pixelateStrength ?? 80"
                   [zoom]="p2pService.gameState().showAnswer ? 1.0 : (activeQ?.zoom || 1.0)"
                   [rotation]="p2pService.gameState().showAnswer ? 0 : (activeQ?.rotation || 0)"
-                  customClass="max-h-64 md:max-h-80 lg:max-h-[450px] xl:max-h-[550px] 2xl:max-h-[650px] w-auto max-w-full object-contain rounded-2xl border border-white/15 shadow-2xl transition-all duration-300 hover:scale-[1.015]"
+                  customClass="max-h-64 md:max-h-80 lg:max-h-[28.125rem] xl:max-h-[34.375rem] 2xl:max-h-[40.625rem] w-auto max-w-full object-contain rounded-2xl border border-white/15 shadow-2xl transition-all duration-300 hover:scale-[1.015]"
                 ></app-pixelated-image>
               </div>
             } @else if (activeQ?.audio) {
@@ -1102,7 +1102,7 @@
                        BUZZ!
                      </button>
                     <span 
-                      [class]="isBuzzerDisabled() ? 'text-[0.625rem] text-red-400 font-bold uppercase tracking-widest mt-2 text-center max-w-[220px]' : 'text-[0.625rem] text-white/50 uppercase tracking-widest mt-2 animate-pulse'">
+                      [class]="isBuzzerDisabled() ? 'text-[0.625rem] text-red-400 font-bold uppercase tracking-widest mt-2 text-center max-w-[13.75rem]' : 'text-[0.625rem] text-white/50 uppercase tracking-widest mt-2 animate-pulse'">
                       {{ getBuzzerSubtext() }}
                     </span>
                   </div>
@@ -1215,7 +1215,7 @@
                       @for (player of team.players; track player.id) {
                         <div class="flex items-center gap-2 bg-black/25 px-3 py-1.5 rounded-xl border border-white/8" [class.opacity-40]="player.isOffline">
                           <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" size="xs" [mood]="isWinner ? 'winner' : 'idle'" class="shrink-0"></app-avatar>
-                          <span class="text-xs font-bold text-white/90 truncate max-w-[110px]">{{ player.name }}{{ player.isOffline ? ' (Offline)' : '' }}</span>
+                          <span class="text-xs font-bold text-white/90 truncate max-w-[6.875rem]">{{ player.name }}{{ player.isOffline ? ' (Offline)' : '' }}</span>
                           <span class="text-[0.625rem] font-black text-jeopardy-gold/80">({{ player.score }} $)</span>
                         </div>
                       }
@@ -1324,7 +1324,7 @@
                 <span class="text-[0.625rem] font-bold text-jeopardy-gold uppercase tracking-widest">
                   {{ isPriceMode() ? '🏷️ Runden-Gewinner pro Produkt' : '👑 Kategorie-Champions' }}
                 </span>
-                <div class="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">
+                <div class="flex flex-col gap-2 max-h-[13.75rem] overflow-y-auto pr-1 scrollbar-thin">
                   @if (categoryChampions().length > 0) {
                     @for (champ of categoryChampions(); track champ.category) {
                       <div class="flex items-center justify-between gap-3 bg-white/[0.02] border border-white/8 rounded-xl p-2.5 hover:bg-white/[0.04] transition-colors">

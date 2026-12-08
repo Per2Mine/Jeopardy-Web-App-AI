@@ -505,7 +505,7 @@
       class="w-full h-full rounded-full flex items-center justify-center font-black shadow-lg border border-white/20"
       [class.text-jeopardy-dark]="isGold()"
       [class.text-white]="!isGold()"
-      [style.font-size.px]="pixelSize() * 0.4"
+      [style.font-size.rem]="pixelSize() * 0.4 / 16"
     >
       {{ initials() }}
     </div>

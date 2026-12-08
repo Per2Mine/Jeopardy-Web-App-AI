@@ -34,7 +34,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
 
           <!-- Unread Messages Badge -->
           @if (unreadCount() > 0) {
-            <span class="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-black min-w-5 h-5 px-1 rounded-full flex items-center justify-center border-2 border-jeopardy-dark shadow-lg animate-pop-in">
+            <span class="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[0.625rem] font-black min-w-5 h-5 px-1 rounded-full flex items-center justify-center border-2 border-jeopardy-dark shadow-lg animate-pop-in">
               {{ unreadCount() > 99 ? '99+' : unreadCount() }}
             </span>
           }
@@ -45,7 +45,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
           <div
             role="dialog"
             aria-label="Lobby-Chat"
-            class="fixed bottom-22 right-4 sm:right-5 w-[min(370px,calc(100vw-2rem))] h-[min(480px,calc(100vh-8rem))] z-50 bg-jeopardy-dark/95 border border-white/15 rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden backdrop-blur-xl animate-scale-in">
+            class="fixed bottom-22 right-4 sm:right-5 w-[min(23.125rem,calc(100vw-2rem))] h-[min(30rem,calc(100vh-8rem))] z-50 bg-jeopardy-dark/95 border border-white/15 rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden backdrop-blur-xl animate-scale-in">
 
             <!-- Header -->
             <div class="p-4 border-b border-white/10 flex justify-between items-center bg-gradient-to-r from-jeopardy-blue/40 to-black/30">
@@ -53,7 +53,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
                 <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse"></div>
                 <div>
                   <h3 class="text-sm font-black text-white leading-tight">Lobby-Chat</h3>
-                  <span class="text-[10px] text-white/50 font-bold uppercase tracking-wider">
+                  <span class="text-[0.625rem] text-white/50 font-bold uppercase tracking-wider">
                     {{ p2pService.players().length }} Teilnehmer
                   </span>
                 </div>
@@ -77,7 +77,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
                   role="tab"
                   [attr.aria-selected]="activeTab() === 'global'"
                   (click)="setActiveTab('global')"
-                  [class]="'flex-1 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all duration-200 cursor-pointer relative ' +
+                  [class]="'flex-1 py-1.5 text-[0.625rem] font-black uppercase tracking-wider rounded-lg transition-all duration-200 cursor-pointer relative ' +
                            (activeTab() === 'global' ? 'bg-white/12 text-white shadow-sm' : 'text-white/45 hover:text-white/75 hover:bg-white/5')">
                   Globaler Chat
                   @if (unreadGlobalCount() > 0) {
@@ -89,7 +89,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
                   role="tab"
                   [attr.aria-selected]="activeTab() === 'team'"
                   (click)="setActiveTab('team')"
-                  [class]="'flex-1 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all duration-200 cursor-pointer relative ' +
+                  [class]="'flex-1 py-1.5 text-[0.625rem] font-black uppercase tracking-wider rounded-lg transition-all duration-200 cursor-pointer relative ' +
                            (activeTab() === 'team' ? 'bg-white/12 text-white shadow-sm' : 'text-white/45 hover:text-white/75 hover:bg-white/5')">
                   <span [style.color]="activeTab() === 'team' ? getTeamColor(myTeamId()!) : ''">Team {{ myTeamId() }} Chat</span>
                   @if (unreadTeamCount() > 0) {
@@ -112,7 +112,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
                   <span class="text-xs font-semibold uppercase tracking-wider">
                     {{ activeTab() === 'team' ? 'Keine Team-Nachrichten' : 'Keine Nachrichten' }}
                   </span>
-                  <p class="text-[10px] max-w-[180px]">Schreibe eine Nachricht, um das Gespräch zu beginnen!</p>
+                  <p class="text-[0.625rem] max-w-[11.25rem]">Schreibe eine Nachricht, um das Gespräch zu beginnen!</p>
                 </div>
               } @else {
                 @for (msg of filteredMessages(); track msg.id) {
@@ -140,17 +140,17 @@ import { AvatarComponent } from '../avatar/avatar.component';
                           <div class="flex items-center gap-1 mb-1 px-1">
                             <span
                               [style.color]="msg.senderColor"
-                              class="text-[10px] font-black tracking-wide">
+                              class="text-[0.625rem] font-black tracking-wide">
                               {{ msg.senderName }}
                             </span>
                             @if (isHostMsg) {
-                              <span class="text-[8px] bg-jeopardy-gold/20 text-jeopardy-gold border border-jeopardy-gold/30 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">
+                              <span class="text-[0.5rem] bg-jeopardy-gold/20 text-jeopardy-gold border border-jeopardy-gold/30 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">
                                 Host
                               </span>
                             } @else if (isTeamMsg) {
                               <span
                                 [style.color]="getTeamColor(msg.teamId!)"
-                                class="text-[8px] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">
+                                class="text-[0.5rem] bg-white/5 border border-white/10 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">
                                 Team {{ msg.teamId }}
                               </span>
                             }
@@ -165,7 +165,7 @@ import { AvatarComponent } from '../avatar/avatar.component';
                           [style.border-color]="isTeamMsg ? getTeamColor(msg.teamId!) + '40' : ''"
                           [style.background-color]="isTeamMsg ? (isSelf ? getTeamColor(msg.teamId!) + '22' : getTeamColor(msg.teamId!) + '0e') : ''">{{ msg.text }}</div>
 
-                        <span class="text-[9px] text-white/25 mt-1 px-1 font-semibold">
+                        <span class="text-[0.5625rem] text-white/25 mt-1 px-1 font-semibold">
                           {{ msg.timestamp | date:'HH:mm' }}
                         </span>
                       </div>

@@ -18,8 +18,8 @@ export class LogoComponent {
     if (this.mode() === 'was_letzte_preis') {
       const priceSizeClasses = {
         sm: 'text-base md:text-lg tracking-wide',
-        md: 'text-2xl md:text-[28px] tracking-wider',
-        lg: 'text-3xl sm:text-4xl lg:text-[44px] tracking-wider'
+        md: 'text-2xl md:text-[1.75rem] tracking-wider',
+        lg: 'text-2xl sm:text-3xl lg:text-[2.25rem] tracking-wide whitespace-nowrap'
       };
       return priceSizeClasses[this.size()];
     }

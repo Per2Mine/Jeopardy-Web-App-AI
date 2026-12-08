@@ -5,7 +5,7 @@
     class="group flex flex-col items-center select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jeopardy-gold/70 rounded-xl px-2 py-0.5 transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98]"
   >
     @if (mode() === 'was_letzte_preis') {
-      <div [class]="'font-black uppercase italic text-center select-none font-inika leading-tight ' + logoClass()">
+      <div [class]="'font-black uppercase italic text-center select-none font-inika leading-tight whitespace-nowrap ' + logoClass()">
         <span class="bg-gradient-to-r from-emerald-300 via-jeopardy-gold to-emerald-400 bg-clip-text text-transparent filter drop-shadow-[0_4px_14px_rgba(16,185,129,0.45)] group-hover:drop-shadow-[0_4px_20px_rgba(16,185,129,0.7)] transition-all">
           Was letzte Preis
         </span>
@@ -24,7 +24,7 @@
         </div>
       }
     } @else {
-      <div [class]="'font-black uppercase italic text-center select-none font-inika ' + logoClass()">
+      <div [class]="'font-black uppercase italic text-center select-none font-inika whitespace-nowrap ' + logoClass()">
         <span class="bg-gradient-to-r from-jeopardy-gold via-yellow-300 to-jeopardy-gold-light bg-clip-text text-transparent filter drop-shadow-[0_4px_14px_rgba(241,184,20,0.45)] group-hover:drop-shadow-[0_4px_20px_rgba(241,184,20,0.7)] transition-all">
           Jeopardy
         </span>
@@ -47,7 +47,7 @@
 } @else {
   <div class="flex flex-col items-center select-none">
     @if (mode() === 'was_letzte_preis') {
-      <div [class]="'font-black uppercase italic text-center select-none font-inika leading-tight ' + logoClass()">
+      <div [class]="'font-black uppercase italic text-center select-none font-inika leading-tight whitespace-nowrap ' + logoClass()">
         <span class="bg-gradient-to-r from-emerald-300 via-jeopardy-gold to-emerald-400 bg-clip-text text-transparent filter drop-shadow-[0_4px_14px_rgba(16,185,129,0.45)]">
           Was letzte Preis
         </span>
@@ -66,7 +66,7 @@
         </div>
       }
     } @else {
-      <div [class]="'font-black uppercase italic text-center select-none font-inika ' + logoClass()">
+      <div [class]="'font-black uppercase italic text-center select-none font-inika whitespace-nowrap ' + logoClass()">
         <span class="bg-gradient-to-r from-jeopardy-gold via-yellow-300 to-jeopardy-gold-light bg-clip-text text-transparent filter drop-shadow-[0_4px_14px_rgba(241,184,20,0.45)]">
           Jeopardy
         </span>

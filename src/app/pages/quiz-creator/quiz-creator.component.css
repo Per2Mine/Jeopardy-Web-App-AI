@@ -45,8 +45,8 @@
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
   border-radius: 9999px;
   background: #f1b814;
   border: 2px solid #040c2a;
@@ -60,8 +60,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
   border-radius: 9999px;
   background: #f1b814;
   border: 2px solid #040c2a;

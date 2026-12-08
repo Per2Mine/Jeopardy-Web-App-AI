@@ -3,7 +3,7 @@
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 5px;
+  height: 0.3125rem;
   border-radius: 999px;
   outline: none;
   cursor: pointer;
@@ -16,20 +16,20 @@
 
 /* WebKit (Chrome, Safari, Edge) */
 .volume-slider::-webkit-slider-runnable-track {
-  height: 5px;
+  height: 0.3125rem;
   border-radius: 999px;
 }
 
 .volume-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
   border-radius: 50%;
   background: #f1b814; /* Jeopardy Gold */
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 4px rgba(241, 184, 20, 0.4);
   cursor: pointer;
-  margin-top: -3.5px; /* Centering the thumb on the track */
+  margin-top: -0.21875rem; /* Centering the thumb on the track */
   transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -51,14 +51,14 @@
 
 /* Firefox */
 .volume-slider::-moz-range-track {
-  height: 5px;
+  height: 0.3125rem;
   border-radius: 999px;
   background: transparent;
 }
 
 .volume-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
   border: none;
   border-radius: 50%;
   background: #f1b814; /* Jeopardy Gold */
