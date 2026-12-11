@@ -661,7 +661,7 @@ function sanitizeQuizCategories(categories, gameMode = 'jeopardy') {
               : (isPriceMode ? 0 : (idx + 1) * 100)
           };
           if (isPriceMode) {
-            if (typeof q.description === 'string' && q.description.trim()) clean.description = q.description.trim().slice(0, 400);
+            if (typeof q.description === 'string' && q.description.trim()) clean.description = q.description.trim().slice(0, 1000);
             if (typeof q.platform === 'string' && q.platform.trim()) clean.platform = q.platform.trim().slice(0, 40);
             if (typeof q.condition === 'string' && q.condition.trim()) clean.condition = q.condition.trim().slice(0, 40);
             if (typeof q.category === 'string' && productSearch.PRODUCT_CATEGORIES.includes(q.category)) clean.category = q.category;
@@ -755,8 +755,8 @@ function validateQuizPayloadDraft(name, categories, icon, gameMode = 'jeopardy')
             : `Der Antwort-Text in Kategorie ${c + 1} bei Frage ${qIdx + 1} darf maximal 150 Zeichen lang sein.`;
         }
         if (mode === 'was_letzte_preis') {
-          if (q.description !== undefined && (typeof q.description !== 'string' || q.description.trim().length > 400)) {
-            return `Die Beschreibung bei Produkt ${qIdx + 1} darf maximal 400 Zeichen lang sein.`;
+          if (q.description !== undefined && (typeof q.description !== 'string' || q.description.trim().length > 1000)) {
+            return `Die Beschreibung bei Produkt ${qIdx + 1} darf maximal 1000 Zeichen lang sein.`;
           }
           if (q.value !== undefined && (typeof q.value !== 'number' || !Number.isFinite(q.value) || q.value < 0 || q.value > 10000000)) {
             return `Der Preis bei Produkt ${qIdx + 1} muss zwischen 0 € und 10.000.000 € liegen.`;

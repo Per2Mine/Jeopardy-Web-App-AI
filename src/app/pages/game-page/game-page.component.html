@@ -351,12 +351,6 @@
                   {{ item.title }}
                 </h2>
 
-                @if (item.description) {
-                  <p class="text-sm text-white/75 leading-relaxed bg-white/[0.02] border border-white/5 rounded-xl p-3.5">
-                    „{{ item.description }}“
-                  </p>
-                }
-
                 <!-- Revealed Real Price Banner (shown to all in REVEAL_PRICE, or always to Host in moderator box below) -->
                 @if (pg.subPhase === 'REVEAL_PRICE') {
                   <div class="mt-2 p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border border-jeopardy-gold/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-scale-up shadow-lg">
@@ -381,32 +375,119 @@
           <!-- AUCTION SUB-PHASE: BIDDING -->
           @if (pg.subPhase === 'AUCTION_BIDDING' && pg.auction; as au) {
             <div class="flex flex-col gap-4">
-              <div class="rounded-2xl border border-jeopardy-gold/30 bg-gradient-to-br from-jeopardy-gold/10 to-emerald-500/5 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <span class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">Höchstgebot</span>
-                  <div class="text-3xl sm:text-5xl font-black text-white tabular-nums" aria-live="polite">
+              <!-- Animated Auctioneer Countdown Call Banner (for ALL players & host) -->
+              @if (au.countdownStage > 0) {
+                <div
+                  role="status"
+                  aria-live="assertive"
+                  [class]="'relative overflow-hidden rounded-2xl px-5 py-4 flex items-center justify-between gap-4 border-2 animate-scale-up ' +
+                           (au.countdownStage === 1 ? 'auction-call-1 bg-gradient-to-br from-amber-500/20 to-amber-700/15 border-amber-400/55 text-amber-200' :
+                            au.countdownStage === 2 ? 'auction-call-2 bg-gradient-to-br from-orange-500/25 to-orange-700/20 border-orange-400/75 text-orange-200' :
+                                                      'auction-call-3 bg-gradient-to-br from-red-600/35 to-jeopardy-gold/25 border-red-400/85 text-red-100 shadow-[0_0_40px_rgba(239,68,68,0.55)]')">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="relative w-11 h-11 rounded-full bg-black/35 border border-white/25 flex items-center justify-center shrink-0">
+                      @if (au.countdownStage >= 2) {
+                        <span class="shockwave-ring" aria-hidden="true"></span>
+                      }
+                      <span class="gavel-swing text-2xl" aria-hidden="true">
+                        {{ au.countdownStage === 1 ? '☝️' : (au.countdownStage === 2 ? '✌️' : '🔨') }}
+                      </span>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xl sm:text-2xl font-black uppercase tracking-widest leading-tight">
+                        {{ au.countdownStage === 1 ? 'ZUM ERSTEN!' : (au.countdownStage === 2 ? 'ZUM ZWEITEN!' : 'ZUM DRITTEN!') }}
+                      </div>
+                      <div class="text-xs font-bold opacity-85">
+                        {{ au.countdownStage === 1
+                          ? 'Noch jemand höher? Jetzt bieten!'
+                          : (au.countdownStage === 2
+                            ? 'Achtung — gleich fällt der Hammer!'
+                            : 'Letzte Chance vor dem Zuschlag!') }}
+                      </div>
+                    </div>
+                  </div>
+                  @if (au.highBidderId) {
+                    <div class="hidden sm:flex items-center gap-2 bg-black/30 border border-white/15 px-3.5 py-2 rounded-xl shrink-0">
+                      <span class="text-xs font-bold opacity-75">Aktuell:</span>
+                      <span class="text-base font-black text-jeopardy-gold tabular-nums">{{ formatCurrency(au.currentBid) }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Live Highest Bid Card -->
+              <div
+                [class]="'relative overflow-hidden rounded-2xl border border-jeopardy-gold/35 bg-gradient-to-br from-jeopardy-gold/12 via-black/30 to-emerald-500/8 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ' +
+                         (au.bidCount > 0 ? (au.bidCount % 2 === 0 ? 'bid-pop-a' : 'bid-pop-b') : '')">
+                @if (au.bidCount > 0) {
+                  @for (c of [au.bidCount]; track c) {
+                    <span class="bid-shimmer pointer-events-none absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-transparent via-white/15 to-transparent" aria-hidden="true"></span>
+                  }
+                }
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">Höchstgebot</span>
+                    <span class="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white/70 border border-white/10 tabular-nums">
+                      {{ au.bidCount }} {{ au.bidCount === 1 ? 'Gebot' : 'Gebote' }}
+                    </span>
+                    <span class="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 tabular-nums">
+                      Mindestgebot: {{ formatCurrency(minNextBid(au)) }}
+                    </span>
+                  </div>
+                  <div class="text-3xl sm:text-5xl font-black text-white tabular-nums tracking-tight" aria-live="polite">
                     {{ au.currentBid > 0 ? formatCurrency(au.currentBid) : 'Noch kein Gebot' }}
                   </div>
                 </div>
+
                 @if (au.highBidderId) {
-                  <div class="flex items-center gap-3 animate-pop-in">
+                  <div class="flex items-center gap-3 bg-black/30 border border-jeopardy-gold/35 rounded-2xl px-4 py-2.5 animate-pop-in shrink-0">
                     <app-avatar [color]="au.highBidderColor" [avatar]="au.highBidderAvatar || ''" [name]="au.highBidderName" [size]="52" mood="excited"></app-avatar>
                     <div>
-                      <div class="text-[0.625rem] font-black uppercase tracking-widest text-white/50">Führt</div>
+                      <div class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">👑 Führt aktuell</div>
                       <div class="text-lg font-black text-white">{{ au.highBidderName }}</div>
                     </div>
+                  </div>
+                } @else {
+                  <div class="text-xs font-semibold text-white/45 italic">
+                    Warte auf Eröffnungsgebot...
                   </div>
                 }
               </div>
 
+              <!-- Live Guthaben / Budgets Strip (visible to ALL players & host) -->
+              <div class="flex flex-col gap-2 bg-black/20 border border-white/10 rounded-2xl px-4 py-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-[0.625rem] font-black uppercase tracking-widest text-white/55">💰 Guthaben der Bieter</span>
+                  <span class="text-[0.625rem] font-semibold text-white/40">Startguthaben: {{ formatCurrency(au.startBudget) }}</span>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  @for (player of getActivePlayers(); track player.id) {
+                    @let isLeader = au.highBidderId === player.id;
+                    @let isMe = player.id === p2pService.myPlayerId();
+                    <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ' +
+                                  (isLeader ? 'bg-jeopardy-gold/18 border-jeopardy-gold/55 text-jeopardy-gold shadow-sm' :
+                                   isMe ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' :
+                                          'bg-white/[0.03] border-white/10 text-white/75')">
+                      <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
+                      <span class="truncate max-w-[7.5rem]">{{ player.name }}{{ isMe ? ' (Du)' : '' }}</span>
+                      @if (isLeader) {
+                        <span aria-hidden="true">👑</span>
+                      }
+                      <span class="tabular-nums font-black">{{ au.budgets[player.id] !== undefined ? formatCurrency(au.budgets[player.id]) : 'zuschauend' }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+
               @if (p2pService.isHost()) {
-                <div class="flex flex-col gap-4 bg-jeopardy-dark/55 border border-white/12 rounded-2xl p-5">
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
-                    <div>
+                <!-- HOST / ADMIN CONTROLS -->
+                <div class="flex flex-col gap-4 bg-jeopardy-dark/65 border border-white/12 rounded-2xl p-5">
+                  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-white/10">
+                    <div class="flex-1 min-w-0">
                       <span class="text-[0.625rem] font-bold uppercase tracking-widest text-jeopardy-gold">Moderator-Info (Geheim)</span>
-                      <div class="text-xl font-black text-jeopardy-gold">Echter Preis: {{ formatCurrency(item?.actualPrice) }}</div>
+                      <div class="text-xl font-black text-jeopardy-gold mt-0.5">Echter Preis: {{ formatCurrency(item?.actualPrice) }}</div>
                       @if (item?.note) {
-                        <p class="text-xs text-white/60 mt-0.5">{{ item?.note }}</p>
+                        <p class="text-xs text-white/65 mt-0.5">{{ item?.note }}</p>
                       }
                     </div>
                     @if (p2pService.gameState().timerSeconds !== null && !p2pService.gameState().timerActive) {
@@ -414,40 +495,62 @@
                     }
                   </div>
 
-                  <div class="flex flex-col gap-2">
-                    <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Restbudget der Bieter</span>
-                    <div class="flex flex-wrap gap-2">
-                      @for (player of getActivePlayers(); track player.id) {
-                        <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ' +
-                                      (au.highBidderId === player.id ? 'bg-jeopardy-gold/15 border-jeopardy-gold/45 text-jeopardy-gold' : 'bg-white/[0.03] border-white/10 text-white/70')">
-                          <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
-                          <span>{{ player.name }}</span>
-                          <span class="tabular-nums">{{ au.budgets[player.id] !== undefined ? formatCurrency(au.budgets[player.id]) : 'zuschauend' }}</span>
-                        </div>
+                  @if (item?.description) {
+                    <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30">
+                      <div class="text-[0.625rem] font-black uppercase tracking-widest text-amber-300 mb-1">
+                        📖 Produktbeschreibung (Nur für Admin — zum Vorlesen)
+                      </div>
+                      <p class="text-sm text-white/90 leading-relaxed whitespace-pre-line">{{ item?.description }}</p>
+                    </div>
+                  }
+
+                  <!-- Admin Auctioneer Countdown Controls -->
+                  <div class="flex flex-col gap-3">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                      <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/55">Auktionator-Steuerung</span>
+                      <div class="flex items-center gap-1.5 text-[0.625rem] font-bold">
+                        <span [class]="'px-2 py-0.5 rounded-full border ' + (au.countdownStage === 0 ? 'bg-white/15 border-white/30 text-white' : 'bg-white/5 border-white/10 text-white/40')">Bieten</span>
+                        <span [class]="'px-2 py-0.5 rounded-full border ' + (au.countdownStage === 1 ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-white/5 border-white/10 text-white/40')">1.</span>
+                        <span [class]="'px-2 py-0.5 rounded-full border ' + (au.countdownStage === 2 ? 'bg-orange-500/25 border-orange-400 text-orange-200' : 'bg-white/5 border-white/10 text-white/40')">2.</span>
+                        <span [class]="'px-2 py-0.5 rounded-full border ' + (au.countdownStage === 3 ? 'bg-red-500/25 border-red-400 text-red-200' : 'bg-white/5 border-white/10 text-white/40')">3.</span>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                      <div class="flex-1">
+                        <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onAdvanceAuctionCountdown()">
+                          {{ getCountdownActionLabel(au) }}
+                        </app-button>
+                      </div>
+                      @if (au.countdownStage > 0) {
+                        <app-button variant="secondary" size="lg" (click)="onResetAuctionCountdown()">
+                          ↺ Zurücksetzen
+                        </app-button>
                       }
+                      <app-button variant="ghost" size="lg" (click)="onCloseAuctionLot()">
+                        {{ au.highBidderId ? '⚡ Direkt zuschlagen' : '⏭️ Ohne Gebot weiter' }}
+                      </app-button>
                     </div>
                   </div>
-
-                  <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onCloseAuctionLot()">
-                    {{ au.highBidderId ? '🔨 Zuschlag an ' + au.highBidderName + ' für ' + formatCurrency(au.currentBid) : '⏭️ Ohne Gebot weiter' }}
-                  </app-button>
                 </div>
               } @else {
+                <!-- PLAYER BIDDING CONTROLS -->
                 @let budget = myBudget(au);
-                <div class="flex flex-col gap-4 bg-black/25 border border-white/12 rounded-2xl p-5 max-w-2xl w-full mx-auto">
+                <div class="flex flex-col gap-4 bg-black/30 border border-white/12 rounded-2xl p-5 max-w-2xl w-full mx-auto">
                   @if (budget === null) {
                     <p class="text-sm text-white/65 text-center py-2">Du bist nach Auktionsbeginn beigetreten und schaust diese Runde zu.</p>
                   } @else {
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-black uppercase tracking-widest text-emerald-300">Dein Restbudget</span>
-                      <span class="text-xl font-black text-jeopardy-gold tabular-nums">{{ formatCurrency(budget) }}</span>
+                    <div class="flex items-center justify-between pb-2 border-b border-white/10">
+                      <span class="text-xs font-black uppercase tracking-widest text-emerald-300">Dein Guthaben</span>
+                      <span class="text-2xl font-black text-jeopardy-gold tabular-nums">{{ formatCurrency(budget) }}</span>
                     </div>
 
                     @if (isHighBidder(au)) {
-                      <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-sm font-bold text-center">
-                        🏆 Du führst mit {{ formatCurrency(au.currentBid) }} – warte auf Überbietung
+                      <div class="p-4 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-sm font-bold text-center">
+                        🏆 Du führst aktuell mit {{ formatCurrency(au.currentBid) }} — warte auf Überbietung oder den Zuschlag!
                       </div>
                     } @else {
+                      <!-- Quick Raise Buttons (+step, +2*step, +5*step) -->
                       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         @for (raise of raiseOptions(au); track raise) {
                           <button
@@ -456,12 +559,46 @@
                             [disabled]="!canRaise(au, raise)"
                             class="flex flex-col items-center gap-0.5 px-4 py-3 rounded-xl border font-black transition-all cursor-pointer bg-gradient-to-b from-jeopardy-gold-light to-jeopardy-gold text-jeopardy-dark border-yellow-200/40 hover:brightness-110 active:scale-[0.97] disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:brightness-100">
                             <span class="text-base tabular-nums">{{ formatCurrency(au.currentBid + raise) }}</span>
-                            <span class="text-[0.625rem] font-bold opacity-70">+ {{ formatCurrency(raise) }}</span>
+                            <span class="text-[0.625rem] font-bold opacity-75">+ {{ formatCurrency(raise) }}</span>
                           </button>
                         }
                       </div>
-                      @if (!canRaise(au, au.step)) {
-                        <p class="text-xs font-bold text-amber-300 text-center">Dein Budget reicht für kein höheres Gebot.</p>
+
+                      <!-- Custom Numeric Bid + Bieten + All-In -->
+                      <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <div class="flex-1 flex items-center bg-jeopardy-blue/25 border border-white/15 focus-within:border-jeopardy-gold rounded-xl px-4 py-2.5">
+                          <input
+                            type="number"
+                            [min]="minNextBid(au)"
+                            [max]="budget"
+                            step="any"
+                            [placeholder]="'Eigenes Gebot (mind. ' + minNextBid(au) + ' €)'"
+                            [value]="customBidInput()"
+                            (input)="customBidInput.set($any($event.target).value)"
+                            (keyup.enter)="onCustomBid(au)"
+                            class="w-full bg-transparent text-white font-black text-base outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                          <span class="text-jeopardy-gold font-black text-base ml-2">€</span>
+                        </div>
+                        <app-button
+                          variant="accent"
+                          size="md"
+                          [disabled]="!canCustomBid(au)"
+                          (click)="onCustomBid(au)">
+                          Bieten
+                        </app-button>
+                        <button
+                          type="button"
+                          (click)="onAllIn(au)"
+                          [disabled]="!canAllIn(au)"
+                          class="px-4 py-2.5 rounded-xl border border-red-400/45 bg-red-500/20 hover:bg-red-500/35 text-red-200 font-black text-xs uppercase tracking-wider transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap">
+                          🔥 All-In ({{ formatCurrency(budget) }})
+                        </button>
+                      </div>
+
+                      @if (customBidValidationError(au); as bidErr) {
+                        <p class="text-xs font-bold text-amber-300 text-center">⚠️ {{ bidErr }}</p>
+                      } @else if (budget < minNextBid(au)) {
+                        <p class="text-xs font-bold text-amber-300 text-center">Dein Guthaben reicht nicht mehr für das Mindestgebot ({{ formatCurrency(minNextBid(au)) }}).</p>
                       }
                     }
                   }
@@ -475,23 +612,31 @@
             @let lot = au.lots[au.lots.length - 1];
             <div class="flex flex-col gap-4">
               @if (lot && lot.winnerId) {
-                <div class="p-6 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border border-jeopardy-gold/50 flex flex-col sm:flex-row items-center justify-center gap-4 animate-scale-up">
-                  <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="64" mood="winner"></app-avatar>
+                <div class="relative overflow-hidden shadow-[0_0_45px_rgba(241,184,20,0.22)] p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border-2 border-jeopardy-gold/60 flex flex-col sm:flex-row items-center justify-center gap-5 animate-scale-up">
+                  <div class="relative flex items-center justify-center shrink-0">
+                    <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="72" mood="winner"></app-avatar>
+                    <span class="gavel-slam absolute -top-2 -right-2 text-3xl drop-shadow-lg" aria-hidden="true">🔨</span>
+                  </div>
                   <div class="text-center sm:text-left">
-                    <div class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">🔨 Zuschlag!</div>
-                    <div class="text-xl sm:text-2xl font-black text-white">{{ lot.winnerName }} erhält den Artikel</div>
-                    <div class="text-lg font-black text-jeopardy-gold tabular-nums">für {{ formatCurrency(lot.paid) }}</div>
+                    <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-jeopardy-gold bg-black/30 px-3 py-1 rounded-full border border-jeopardy-gold/35 mb-2">
+                      🔨 VERKAUFT!
+                    </div>
+                    <div class="text-2xl sm:text-3xl font-black text-white">{{ lot.winnerName }} erhält den Zuschlag</div>
+                    <div class="text-xl font-black text-jeopardy-gold tabular-nums mt-1">Kaufpreis: {{ formatCurrency(lot.paid) }}</div>
+                    <p class="text-xs text-white/60 mt-1">Vom Guthaben abgezogen — der echte Preis wird erst am Ende enthüllt!</p>
                   </div>
                 </div>
               } @else {
-                <div class="p-5 rounded-2xl bg-black/25 border border-white/12 text-center text-sm font-bold text-white/70">
-                  Niemand hat geboten – dieser Artikel bleibt unverkauft.
+                <div class="p-6 rounded-2xl bg-black/30 border border-white/12 text-center flex flex-col items-center gap-2 animate-scale-up">
+                  <span class="text-3xl" aria-hidden="true">⏭️</span>
+                  <div class="text-lg font-black text-white">Nicht verkauft</div>
+                  <p class="text-xs font-semibold text-white/60">Niemand hat geboten — dieser Artikel bleibt unverkauft.</p>
                 </div>
               }
 
               @if (p2pService.isHost()) {
                 <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onNextPriceRound()">
-                  {{ pg.currentRoundIndex + 1 < pg.totalRounds ? 'Nächster Artikel →' : 'Preise aufdecken 🔍' }}
+                  {{ pg.currentRoundIndex + 1 < pg.totalRounds ? 'Nächster Artikel →' : 'Zur Preisauflösung 🔍' }}
                 </app-button>
               } @else {
                 <div class="flex items-center justify-center gap-2 py-2">
@@ -502,72 +647,181 @@
             </div>
           }
 
-          <!-- AUCTION SUB-PHASE: REVEAL ALL PRICES -->
+          <!-- AUCTION SUB-PHASE: REVEAL ALL PRICES (Single-by-Single Spotlight) -->
           @if (pg.subPhase === 'AUCTION_REVEAL' && pg.auction; as au) {
-            <div class="flex flex-col gap-4">
-              <div>
-                <h3 class="text-lg font-black text-white">Die echten Preise</h3>
-                <p class="text-xs text-white/55 mt-0.5">Endstand = Restbudget + echter Wert der ersteigerten Artikel.</p>
+            @let spot = spotlightLot(au);
+            <div class="flex flex-col gap-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-xl font-black text-white flex items-center gap-2">
+                    🔍 Finale Preisauflösung
+                  </h3>
+                  <p class="text-xs text-white/60 mt-0.5">
+                    Verkauft zum Originalpreis — Differenz wird gutgeschrieben/abgezogen!
+                  </p>
+                </div>
+                <span class="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-white/10 border border-white/15 text-jeopardy-gold self-start sm:self-auto tabular-nums">
+                  {{ revealedLotsCount(au) }} / {{ au.lots.length }} aufgedeckt
+                </span>
               </div>
 
-              <div class="flex flex-col gap-2">
-                @for (lot of au.lots; track lot.roundIndex; let i = $index) {
-                  <div [class]="'flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all ' +
-                                (lot.revealed ? 'bg-black/30 border-white/15' : 'bg-black/15 border-white/8 opacity-80')">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <span class="text-[0.625rem] font-black text-white/40 w-5 shrink-0">{{ i + 1 }}</span>
-                      <div class="min-w-0">
-                        <div class="text-sm font-black text-white truncate">{{ lot.title }}</div>
-                        <div class="flex items-center gap-1.5 text-xs text-white/60 mt-0.5">
-                          @if (lot.winnerId) {
-                            <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="20" [animated]="false"></app-avatar>
-                            <span>{{ lot.winnerName }} zahlte {{ formatCurrency(lot.paid) }}</span>
+              <!-- Spotlight Card for Currently Revealed Lot -->
+              @if (spot) {
+                @let spotImage = getLotImage(spot);
+                @let profit = lotProfit(spot);
+                @for (rev of [au.revealIndex]; track rev) {
+                <div
+                  [class]="'rounded-2xl border-2 p-5 sm:p-6 bg-gradient-to-br from-black/45 via-jeopardy-blue/20 to-black/45 shadow-2xl animate-scale-up ' +
+                           (spot.winnerId ? (profit >= 0 ? 'border-emerald-400/55' : 'border-red-400/50') : 'border-white/20')">
+                  <div class="grid grid-cols-1 md:grid-cols-5 gap-5 items-center">
+                    <div class="md:col-span-2 flex items-center justify-center">
+                      @if (spotImage) {
+                        <img
+                          [src]="spotImage"
+                          [alt]="spot.title"
+                          class="max-h-52 w-auto max-w-full object-contain rounded-xl border border-white/15 shadow-lg" />
+                      } @else {
+                        <div class="w-full aspect-square max-h-44 rounded-2xl border border-white/10 bg-white/[0.03] flex flex-col items-center justify-center gap-2 text-white/35">
+                          <span class="text-4xl">🏷️</span>
+                          <span class="text-[0.625rem] font-bold uppercase tracking-wider">Kein Bild</span>
+                        </div>
+                      }
+                    </div>
+
+                    <div class="md:col-span-3 flex flex-col gap-3">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-[0.625rem] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-jeopardy-gold/20 text-jeopardy-gold border border-jeopardy-gold/35">
+                          Los {{ au.revealIndex + 1 }} von {{ au.lots.length }}
+                        </span>
+                        @if (spot.winnerId) {
+                          <span [class]="'text-xs font-black px-3 py-1 rounded-full border tabular-nums ' +
+                                         (profit >= 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/45' : 'bg-red-500/20 text-red-300 border-red-400/45')">
+                            {{ profit >= 0 ? '+' + formatCurrency(profit) + ' Gewinn (Überschuss)' : formatCurrency(profit) + ' Verlust' }}
+                          </span>
+                        } @else {
+                          <span class="text-xs font-black px-3 py-1 rounded-full bg-white/10 text-white/60 border border-white/15">
+                            Unverkauft
+                          </span>
+                        }
+                      </div>
+
+                      <h4 class="text-xl sm:text-2xl font-black text-white leading-snug">{{ spot.title }}</h4>
+
+                      @if (spot.winnerId) {
+                        <div class="flex items-center gap-2.5 bg-white/[0.04] border border-white/10 rounded-xl px-3.5 py-2 self-start">
+                          <app-avatar [color]="spot.winnerColor" [avatar]="spot.winnerAvatar || ''" [name]="spot.winnerName" [size]="28" [animated]="false"></app-avatar>
+                          <span class="text-sm font-bold text-white">Käufer: {{ spot.winnerName }}</span>
+                        </div>
+                      }
+
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
+                          <div class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Gezahlt</div>
+                          <div class="text-2xl font-black text-white/90 tabular-nums mt-0.5">
+                            {{ spot.winnerId ? formatCurrency(spot.paid) : '—' }}
+                          </div>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-jeopardy-gold/12 border border-jeopardy-gold/40">
+                          <div class="text-[0.625rem] font-bold uppercase tracking-widest text-jeopardy-gold">Originalpreis / Verkaufswert</div>
+                          <div class="text-2xl font-black text-jeopardy-gold tabular-nums mt-0.5">
+                            {{ formatCurrency(spot.actualPrice) }}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p class="text-xs text-white/65">
+                        {{ spot.winnerId
+                          ? 'Verkauft zum Originalpreis — Differenz wird gutgeschrieben/abgezogen!'
+                          : 'Niemand hat diesen Artikel ersteigert — keine Auswirkung auf die Guthaben.' }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                }
+              } @else {
+                <div class="p-6 rounded-2xl bg-black/30 border border-jeopardy-gold/25 text-center flex flex-col items-center gap-2">
+                  <span class="text-4xl" aria-hidden="true">🔍</span>
+                  <h4 class="text-lg font-black text-white">Bereit für die große Preisauflösung!</h4>
+                  <p class="text-xs text-white/65 max-w-md">
+                    Jedes ersteigerte Produkt wird einzeln zum Originalpreis verkauft. Wer günstig eingekauft hat, macht Gewinn — wer zu viel gezahlt hat, verliert Geld!
+                  </p>
+                </div>
+              }
+
+              <!-- Progress List + Live Ranking -->
+              <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                <div class="lg:col-span-3 flex flex-col gap-2">
+                  <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Alle Artikel im Überblick</span>
+                  <div class="flex flex-col gap-2 max-h-72 overflow-y-auto pr-1 scrollbar-thin">
+                    @for (lot of au.lots; track lot.roundIndex; let i = $index) {
+                      @let isCurrent = i === au.revealIndex;
+                      <div [class]="'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border transition-all ' +
+                                    (isCurrent ? 'bg-jeopardy-gold/12 border-jeopardy-gold/50 shadow-md' :
+                                     lot.revealed ? 'bg-black/30 border-white/15' : 'bg-black/15 border-white/8 opacity-75')">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="text-[0.625rem] font-black text-white/45 w-5 shrink-0">{{ i + 1 }}.</span>
+                          <div class="min-w-0">
+                            <div class="text-xs sm:text-sm font-black text-white truncate">{{ lot.title }}</div>
+                            <div class="flex items-center gap-1.5 text-[0.6875rem] text-white/60 mt-0.5">
+                              @if (lot.winnerId) {
+                                <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="18" [animated]="false"></app-avatar>
+                                <span>{{ lot.winnerName }} · {{ formatCurrency(lot.paid) }}</span>
+                              } @else {
+                                <span>Unverkauft</span>
+                              }
+                            </div>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0 sm:justify-end">
+                          @if (lot.revealed) {
+                            <span class="text-sm font-black text-white tabular-nums animate-pop-in">{{ formatCurrency(lot.actualPrice) }}</span>
+                            @if (lot.winnerId) {
+                              <span [class]="'text-[0.6875rem] font-black px-2 py-0.5 rounded-full border tabular-nums ' +
+                                             (lotProfit(lot) >= 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35' : 'bg-red-500/20 text-red-300 border-red-400/35')">
+                                {{ lotProfit(lot) >= 0 ? '+' : '' }}{{ formatCurrency(lotProfit(lot)) }}
+                              </span>
+                            }
                           } @else {
-                            <span>Unverkauft</span>
+                            <span class="text-sm font-black text-white/30 tracking-widest">???</span>
                           }
                         </div>
                       </div>
-                    </div>
-                    <div class="flex items-center gap-3 shrink-0 sm:justify-end">
-                      @if (lot.revealed) {
-                        <span class="text-base font-black text-white tabular-nums animate-pop-in">{{ formatCurrency(lot.actualPrice) }}</span>
-                        @if (lot.winnerId) {
-                          <span [class]="'text-xs font-black px-2.5 py-1 rounded-full border tabular-nums ' +
-                                         (lotProfit(lot) >= 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35' : 'bg-red-500/20 text-red-300 border-red-400/35')">
-                            {{ lotProfit(lot) >= 0 ? '+' : '' }}{{ formatCurrency(lotProfit(lot)) }}
-                          </span>
-                        }
-                      } @else {
-                        <span class="text-base font-black text-white/30 tracking-widest">???</span>
-                      }
-                    </div>
+                    }
                   </div>
-                }
-              </div>
+                </div>
 
-              <div class="flex flex-col gap-2">
-                <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">Zwischenstand</span>
-                <div class="flex flex-wrap gap-2">
-                  @for (player of rankedPlayers(); track player.id; let r = $index) {
-                    <div [class]="'flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ' +
-                                  (r === 0 ? 'bg-jeopardy-gold/15 border-jeopardy-gold/45 text-jeopardy-gold' : 'bg-white/[0.03] border-white/10 text-white/75')">
-                      <span>{{ r + 1 }}.</span>
-                      <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
-                      <span>{{ player.name }}</span>
-                      <span class="tabular-nums">{{ formatScore(player.score) }}</span>
-                    </div>
-                  }
+                <div class="lg:col-span-2 flex flex-col gap-2">
+                  <span class="text-[0.625rem] font-bold uppercase tracking-widest text-white/50">
+                    Live-Rangliste (Restguthaben + Verkaufserlös)
+                  </span>
+                  <div class="flex flex-col gap-2 bg-black/25 border border-white/10 rounded-xl p-3">
+                    @for (player of rankedPlayers(); track player.id; let r = $index) {
+                      <div [class]="'flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ' +
+                                    (r === 0 ? 'bg-jeopardy-gold/15 border-jeopardy-gold/45 text-jeopardy-gold' : 'bg-white/[0.03] border-white/10 text-white/80')">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="w-4 shrink-0">{{ r + 1 }}.</span>
+                          <app-avatar [color]="player.color" [avatar]="player.avatar || ''" [name]="player.name" [size]="22" [animated]="false"></app-avatar>
+                          <span class="truncate">{{ player.name }}</span>
+                        </div>
+                        <span class="tabular-nums font-black shrink-0">{{ formatScore(player.score) }}</span>
+                      </div>
+                    }
+                  </div>
                 </div>
               </div>
 
               @if (p2pService.isHost()) {
                 <app-button variant="primary" size="lg" [fullWidth]="true" (click)="onRevealNextAuctionLot()">
-                  {{ au.revealIndex + 1 < au.lots.length ? '🔍 Nächsten Preis aufdecken' : '🏆 Zur Siegerehrung' }}
+                  {{ au.lots.length === 0
+                    ? '🏆 Zur Siegerehrung'
+                    : (au.revealIndex === -1
+                      ? '🔍 Erstes Produkt auflösen'
+                      : (au.revealIndex + 1 < au.lots.length ? '🔍 Nächstes Produkt auflösen' : '🏆 Zur Siegerehrung')) }}
                 </app-button>
               } @else {
                 <div class="flex items-center justify-center gap-2 py-2">
                   <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                  <span class="text-xs text-white/60 font-semibold">Moderator deckt die Preise auf...</span>
+                  <span class="text-xs text-white/60 font-semibold">Moderator deckt die Preise einzeln auf...</span>
                 </div>
               }
             </div>
@@ -594,6 +848,15 @@
                     </app-button>
                   }
                 </div>
+
+                @if (item?.description) {
+                  <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30">
+                    <div class="text-[0.625rem] font-black uppercase tracking-widest text-amber-300 mb-1">
+                      📖 Produktbeschreibung (Nur für Admin — zum Vorlesen)
+                    </div>
+                    <p class="text-sm text-white/90 leading-relaxed whitespace-pre-line">{{ item?.description }}</p>
+                  </div>
+                }
 
                 <!-- Live submission status of players -->
                 <div class="flex flex-col gap-2">
@@ -1636,9 +1899,9 @@
 
   <!-- TURN CHANGE OVERLAY ANIMATION -->
   @if (showTurnOverlay()) {
-    <div class="turn-flyover-container" aria-live="polite">
+    <div class="fixed top-1/2 inset-x-0 -translate-y-1/2 z-[100] pointer-events-none" aria-live="polite">
       <div class="turn-flyover-banner">
-        <div class="turn-flyover-content">
+        <div class="[transform:skewX(12deg)] flex items-center gap-4">
           @if (turnOverlayAvatar()) {
             <app-avatar 
               [color]="turnOverlayColor()" 

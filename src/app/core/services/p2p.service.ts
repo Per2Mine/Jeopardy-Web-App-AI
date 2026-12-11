@@ -36,12 +36,15 @@ export type PricePlayStyle = 'guess' | 'auction';
 export interface AuctionLot {
   roundIndex: number;
   title: string;
+  image?: string;
+  mediaId?: string;
+  hasImage?: boolean;
   winnerId: string | null; // null = unsold
   winnerName: string;
   winnerColor: string;
   winnerAvatar?: string;
   paid: number;
-  actualPrice?: number; // only filled in once the lot has been revealed
+  actualPrice?: number; // ONLY populated once revealed === true
   revealed: boolean;
 }
 
@@ -54,9 +57,11 @@ export interface AuctionState {
   highBidderColor: string;
   highBidderAvatar?: string;
   bidCount: number;
+  countdownStage: 0 | 1 | 2 | 3; // 0 = normal bidding, 1 = "Zum Ersten!", 2 = "Zum Zweiten!", 3 = "Zum Dritten!"
+  lastBidTimestamp?: number;
   budgets: { [playerId: string]: number }; // remaining budget per player
   lots: AuctionLot[];
-  revealIndex: number; // index of the last revealed lot (-1 = none yet)
+  revealIndex: number; // -1 initially, 0..lots.length-1 as each lot is revealed
 }
 
 export interface PriceGuess {
@@ -182,7 +187,7 @@ export interface ChatMessage {
 }
 
 export interface P2pMessage {
-  type: 'JOIN_ACK' | 'PLAYER_LIST' | 'GAME_STATE' | 'TIMER_TICK' | 'KICK' | 'BUZZ' | 'START_GAME' | 'SELECT_TEAM' | 'CHAT_MSG' | 'VOTE_QUESTION' | 'SUBMIT_PRICE_GUESS' | 'SUBMIT_BID' | 'JOIN_REQ' | 'HEARTBEAT' | 'PING' | 'PONG' | 'FORCE_RECONNECT';
+  type: 'JOIN_ACK' | 'PLAYER_LIST' | 'GAME_STATE' | 'SYNC_STATE' | 'TIMER_TICK' | 'KICK' | 'BUZZ' | 'START_GAME' | 'SELECT_TEAM' | 'CHAT_MSG' | 'VOTE_QUESTION' | 'SUBMIT_PRICE_GUESS' | 'SUBMIT_BID' | 'JOIN_REQ' | 'HEARTBEAT' | 'PING' | 'PONG' | 'FORCE_RECONNECT';
   senderId: string;
   payload: any;
 }
@@ -352,7 +357,7 @@ export class P2pService {
     return prefix + rand + Date.now().toString(36);
   }
 
-  private sanitizeGameStateForClients(state: GameState, stripMediaForStorage: boolean = false): GameState {
+  sanitizeGameStateForClient(state: GameState, stripMediaForStorage: boolean = false): GameState {
     if (!state) return state;
     let next = state;
 
@@ -373,23 +378,56 @@ export class P2pService {
       }
     }
 
-    if (state.gameMode === 'was_letzte_preis' && state.priceGame?.currentItem) {
-      const item = state.priceGame.currentItem;
-      const shouldStripItemMedia = stripMediaForStorage || Boolean(item.mediaId);
-      const shouldHidePrice = state.priceGame.subPhase !== 'REVEAL_PRICE';
+    if (state.gameMode === 'was_letzte_preis' && state.priceGame) {
+      const pg = state.priceGame;
+      let nextPg = pg;
 
-      if (shouldStripItemMedia || shouldHidePrice) {
+      if (pg.currentItem) {
+        const item = pg.currentItem;
+        const shouldStripItemMedia = stripMediaForStorage || Boolean(item.mediaId);
+        const playStyle = pg.playStyle ?? 'guess';
+        // Classic 'guess' mode reveals actualPrice & note ONLY in REVEAL_PRICE; description stays host-only always.
+        const shouldRevealClassicPrice = playStyle === 'guess' && pg.subPhase === 'REVEAL_PRICE';
+
+        const sanitizedItem: PriceItemState = { ...item };
+        delete sanitizedItem.description;
+        if (!shouldRevealClassicPrice) {
+          delete sanitizedItem.actualPrice;
+          delete sanitizedItem.note;
+        }
+        if (shouldStripItemMedia) {
+          delete sanitizedItem.image;
+        }
+        nextPg = {
+          ...nextPg,
+          currentItem: sanitizedItem
+        };
+      }
+
+      if (pg.auction?.lots?.length) {
+        const sanitizedLots = pg.auction.lots.map((lot) => {
+          const sanitizedLot: AuctionLot = { ...lot };
+          if (!lot.revealed) {
+            delete sanitizedLot.actualPrice;
+          }
+          if (stripMediaForStorage || Boolean(lot.mediaId)) {
+            delete sanitizedLot.image;
+          }
+          return sanitizedLot;
+        });
+        nextPg = {
+          ...nextPg,
+          auction: {
+            ...pg.auction,
+            lots: sanitizedLots
+          }
+        };
+      }
+
+      if (nextPg !== pg) {
         next = {
           ...next,
-          priceGame: {
-            ...state.priceGame,
-            currentItem: {
-              ...item,
-              actualPrice: shouldHidePrice ? undefined : item.actualPrice,
-              note: shouldHidePrice ? undefined : item.note,
-              ...(shouldStripItemMedia ? { image: undefined } : {})
-            }
-          }
+          priceGame: nextPg
         };
       }
     }
@@ -416,19 +454,42 @@ export class P2pService {
 
     let next = state;
 
-    if (state.gameMode === 'was_letzte_preis' && state.priceGame?.currentItem && !state.priceGame.currentItem.image) {
-      const item = state.priceGame.currentItem;
-      const fullItem = this.getFlattenedPriceItems()[item.roundIndex];
-      if (fullItem?.image) {
-        next = {
-          ...next,
-          priceGame: {
-            ...state.priceGame,
+    if (state.gameMode === 'was_letzte_preis' && state.priceGame) {
+      let pg = state.priceGame;
+      const items = this.getFlattenedPriceItems();
+      if (pg.currentItem) {
+        const item = pg.currentItem;
+        const fullItem = items[item.roundIndex];
+        if (fullItem) {
+          pg = {
+            ...pg,
             currentItem: {
               ...item,
-              image: fullItem.image
+              description: item.description ?? fullItem.description,
+              note: item.note ?? fullItem.answer,
+              actualPrice: item.actualPrice ?? fullItem.value,
+              image: item.image || fullItem.image || undefined
             }
+          };
+        }
+      }
+      if (pg.auction?.lots?.length) {
+        pg = {
+          ...pg,
+          auction: {
+            ...pg.auction,
+            lots: pg.auction.lots.map(lot => {
+              if (lot.image) return lot;
+              const fullItem = items[lot.roundIndex];
+              return fullItem?.image ? { ...lot, image: fullItem.image } : lot;
+            })
           }
+        };
+      }
+      if (pg !== state.priceGame) {
+        next = {
+          ...next,
+          priceGame: pg
         };
       }
       return next;
@@ -466,7 +527,7 @@ export class P2pService {
       this.http.get<{ image?: string; audio?: string }>(`/api/p2p/media/${encodeURIComponent(mediaId)}`)
     ).then((res) => {
       const entry = { image: res?.image, audio: res?.audio };
-      if (this.mediaCache.size >= 15) {
+      if (this.mediaCache.size >= 40) {
         const oldestKey = this.mediaCache.keys().next().value;
         if (oldestKey) this.mediaCache.delete(oldestKey);
       }
@@ -487,52 +548,104 @@ export class P2pService {
     if (!incomingState) return;
     const aq = incomingState.activeQuestion;
 
-    if (incomingState.phase === 'QUESTION' && incomingState.gameMode === 'was_letzte_preis' && incomingState.priceGame?.currentItem) {
-      const item = incomingState.priceGame.currentItem;
-      if (item.mediaId && !item.image) {
-        const cached = this.mediaCache.get(item.mediaId);
+    if (incomingState.phase === 'QUESTION' && incomingState.gameMode === 'was_letzte_preis' && incomingState.priceGame) {
+      let patchedState = incomingState;
+      const pg = incomingState.priceGame;
+      const pendingFetches: { mediaId: string; kind: 'item' | 'lot'; roundIndex: number }[] = [];
+
+      if (pg.currentItem && pg.currentItem.mediaId && !pg.currentItem.image) {
+        const item = pg.currentItem;
+        const cached = this.mediaCache.get(item.mediaId!);
         if (cached) {
-          this.gameState.set({
-            ...incomingState,
+          patchedState = {
+            ...patchedState,
             priceGame: {
-              ...incomingState.priceGame,
-              currentItem: {
-                ...item,
-                image: cached.image
+              ...patchedState.priceGame!,
+              currentItem: { ...item, image: cached.image }
+            }
+          };
+        } else {
+          pendingFetches.push({ mediaId: item.mediaId!, kind: 'item', roundIndex: item.roundIndex });
+        }
+      }
+
+      if (pg.auction?.lots?.length) {
+        let lotsUpdated = false;
+        const hydratedLots = pg.auction.lots.map(lot => {
+          if (lot.mediaId && !lot.image) {
+            const cached = this.mediaCache.get(lot.mediaId);
+            if (cached?.image) {
+              lotsUpdated = true;
+              return { ...lot, image: cached.image };
+            }
+            pendingFetches.push({ mediaId: lot.mediaId, kind: 'lot', roundIndex: lot.roundIndex });
+          }
+          return lot;
+        });
+        if (lotsUpdated) {
+          patchedState = {
+            ...patchedState,
+            priceGame: {
+              ...patchedState.priceGame!,
+              auction: {
+                ...patchedState.priceGame!.auction!,
+                lots: hydratedLots
               }
             }
-          });
-          return;
+          };
         }
+      }
 
-        this.gameState.set(incomingState);
-        const targetMediaId = item.mediaId;
-        const targetRound = item.roundIndex;
-        this.fetchClientMedia(targetMediaId).then((media) => {
-          if (!media) return;
+      this.gameState.set(patchedState);
+
+      for (const req of pendingFetches) {
+        this.fetchClientMedia(req.mediaId).then((media) => {
+          if (!media?.image) return;
           this.gameState.update((current) => {
-            if (
-              current.phase !== 'QUESTION' ||
-              current.gameMode !== 'was_letzte_preis' ||
-              current.priceGame?.currentItem?.mediaId !== targetMediaId ||
-              current.priceGame?.currentItem?.roundIndex !== targetRound
-            ) {
+            if (current.phase !== 'QUESTION' || current.gameMode !== 'was_letzte_preis' || !current.priceGame) {
               return current;
             }
-            return {
-              ...current,
-              priceGame: {
-                ...current.priceGame,
-                currentItem: {
-                  ...current.priceGame.currentItem,
-                  image: media.image ?? current.priceGame.currentItem.image
-                }
+            if (req.kind === 'item') {
+              if (
+                current.priceGame.currentItem?.mediaId !== req.mediaId ||
+                current.priceGame.currentItem?.roundIndex !== req.roundIndex
+              ) {
+                return current;
               }
-            };
+              return {
+                ...current,
+                priceGame: {
+                  ...current.priceGame,
+                  currentItem: {
+                    ...current.priceGame.currentItem,
+                    image: media.image ?? current.priceGame.currentItem.image
+                  }
+                }
+              };
+            } else {
+              const lots = current.priceGame.auction?.lots;
+              if (!lots?.some(l => l.mediaId === req.mediaId && l.roundIndex === req.roundIndex && !l.image)) {
+                return current;
+              }
+              return {
+                ...current,
+                priceGame: {
+                  ...current.priceGame,
+                  auction: {
+                    ...current.priceGame.auction!,
+                    lots: lots.map(l =>
+                      l.mediaId === req.mediaId && l.roundIndex === req.roundIndex && !l.image
+                        ? { ...l, image: media.image }
+                        : l
+                    )
+                  }
+                }
+              };
+            }
           });
         });
-        return;
       }
+      return;
     }
 
     if (incomingState.phase === 'QUESTION' && aq && aq.mediaId && !aq.image && !aq.audio) {
@@ -854,6 +967,58 @@ export class P2pService {
         stateChanged = true;
       }
 
+      let updatedPriceGame = currentGameState.priceGame;
+      if (updatedPriceGame) {
+        let pgChanged = false;
+        let nextSubmitted = updatedPriceGame.submittedPlayerIds;
+        if (nextSubmitted?.includes(oldPlayerId)) {
+          nextSubmitted = nextSubmitted.map(id => id === oldPlayerId ? playerId : id);
+          pgChanged = true;
+        }
+        if (this.hostPriceGuesses.has(oldPlayerId)) {
+          const guessVal = this.hostPriceGuesses.get(oldPlayerId)!;
+          this.hostPriceGuesses.delete(oldPlayerId);
+          this.hostPriceGuesses.set(playerId, guessVal);
+        }
+        let nextAuction = updatedPriceGame.auction;
+        if (nextAuction) {
+          let auctionChanged = false;
+          const nextBudgets = { ...nextAuction.budgets };
+          if (Object.prototype.hasOwnProperty.call(nextBudgets, oldPlayerId)) {
+            nextBudgets[playerId] = nextBudgets[oldPlayerId];
+            delete nextBudgets[oldPlayerId];
+            auctionChanged = true;
+          }
+          let nextHighBidderId = nextAuction.highBidderId;
+          if (nextHighBidderId === oldPlayerId) {
+            nextHighBidderId = playerId;
+            auctionChanged = true;
+          }
+          let nextLots = nextAuction.lots;
+          if (nextLots.some(l => l.winnerId === oldPlayerId)) {
+            nextLots = nextLots.map(l => l.winnerId === oldPlayerId ? { ...l, winnerId: playerId } : l);
+            auctionChanged = true;
+          }
+          if (auctionChanged) {
+            nextAuction = {
+              ...nextAuction,
+              budgets: nextBudgets,
+              highBidderId: nextHighBidderId,
+              lots: nextLots
+            };
+            pgChanged = true;
+          }
+        }
+        if (pgChanged) {
+          updatedPriceGame = {
+            ...updatedPriceGame,
+            submittedPlayerIds: nextSubmitted,
+            auction: nextAuction
+          };
+          stateChanged = true;
+        }
+      }
+
       if (stateChanged) {
         this.gameState.set({
           ...currentGameState,
@@ -861,7 +1026,8 @@ export class P2pService {
           lockedOutPlayerIds: updatedLockedOutPlayerIds,
           activeSelectorId: updatedActiveSelectorId,
           votes: updatedVotes,
-          history: updatedHistory
+          history: updatedHistory,
+          priceGame: updatedPriceGame
         });
       }
 
@@ -877,7 +1043,7 @@ export class P2pService {
           teamMode: this.teamMode(),
           maxTeamsLimit: this.maxTeamsLimit(),
           maxPlayersPerTeam: this.maxPlayersPerTeam(),
-          gameState: this.sanitizeGameStateForClients(this.gameState()),
+          gameState: this.sanitizeGameStateForClient(this.gameState()),
           chatHistory: this.getFilteredChatForPlayer(existingPlayer.teamId)
         }
       };
@@ -938,10 +1104,37 @@ export class P2pService {
       if (teamId === undefined) teamId = 1;
     }
 
-    // 3. Add player to the list
+    // 3. Add player to the list (and initialize auction starting budget if in Bazar/Auction mode)
+    const activeState = this.gameState();
+    const isAuctionMode =
+      activeState.gameMode === 'was_letzte_preis' &&
+      activeState.priceGame?.playStyle === 'auction' &&
+      Boolean(activeState.priceGame?.auction);
+    let initialScore = 0;
+    let joinedMidAuction = false;
+
+    if (isAuctionMode && activeState.priceGame?.auction) {
+      const startBudget = activeState.priceGame.auction.startBudget;
+      initialScore = startBudget;
+      joinedMidAuction = activeState.phase !== 'LOBBY';
+      this.gameState.set({
+        ...activeState,
+        priceGame: {
+          ...activeState.priceGame,
+          auction: {
+            ...activeState.priceGame.auction,
+            budgets: {
+              ...activeState.priceGame.auction.budgets,
+              [playerId]: startBudget
+            }
+          }
+        }
+      });
+    }
+
     const updatedPlayers = [
       ...this.players(),
-      { id: playerId, name: playerName, color: playerColor, avatar: playerAvatar, isHost: false, score: 0, teamId, isOffline: false, ping: 0 }
+      { id: playerId, name: playerName, color: playerColor, avatar: playerAvatar, isHost: false, score: initialScore, teamId, isOffline: false, ping: 0 }
     ];
     this.players.set(updatedPlayers);
 
@@ -957,14 +1150,17 @@ export class P2pService {
         teamMode: this.teamMode(),
         maxTeamsLimit: this.maxTeamsLimit(),
         maxPlayersPerTeam: this.maxPlayersPerTeam(),
-        gameState: this.sanitizeGameStateForClients(this.gameState()),
+        gameState: this.sanitizeGameStateForClient(this.gameState()),
         chatHistory: this.getFilteredChatForPlayer(teamId)
       }
     };
     conn.send(ackMessage);
 
-    // 5. Broadcast updated player list to everyone (debounced to avoid O(n²) broadcast storm)
+    // 5. Broadcast updated player list (and updated auction budgets if late-joining)
     this.debouncedBroadcastPlayerList();
+    if (joinedMidAuction) {
+      this.debouncedBroadcastGameState();
+    }
 
     // 6. Handle messages from this client
     this.setupMessageListener(conn, playerId);
@@ -1042,7 +1238,7 @@ export class P2pService {
           maxPlayersPerTeam: maxPerTeam,
           players: playersList,
           // Strip large base64 media from sessionStorage to avoid QuotaExceededError across browsers
-          gameState: this.sanitizeGameStateForClients(gState, true)
+          gameState: this.sanitizeGameStateForClient(gState, true)
         };
         try {
           sessionStorage.setItem('jeopardy_p2p_session', JSON.stringify(sessionData));
@@ -1534,8 +1730,8 @@ export class P2pService {
           exactBonus: 1,
           playStyle: priceStyle,
           auction: priceStyle === 'auction' ? this.freshAuction({
-            startBudget: Math.max(50, Math.min(100000, Math.round(auctionBudget) || 1100)),
-            step: Math.max(1, Math.min(10000, Math.round(auctionStep) || 10))
+            startBudget: Number.isFinite(auctionBudget) && auctionBudget > 0 ? Math.max(10, Math.min(1000000, this.round2(auctionBudget))) : 1100,
+            step: Number.isFinite(auctionStep) && auctionStep > 0 ? Math.max(0.01, Math.min(100000, this.round2(auctionStep))) : 10
           }) : null
         } : null
       });
@@ -2020,6 +2216,7 @@ export class P2pService {
           this.router.navigate(['/game']);
           break;
         case 'GAME_STATE':
+        case 'SYNC_STATE':
           this.applyClientGameState(msg.payload as GameState);
           break;
         case 'TIMER_TICK':
@@ -2115,8 +2312,8 @@ export class P2pService {
     if (!this.isHost()) return;
 
     const outboundMessage: P2pMessage =
-      (message.type === 'GAME_STATE' || message.type === 'START_GAME') && message.payload
-        ? { ...message, payload: this.sanitizeGameStateForClients(message.payload as GameState) }
+      (message.type === 'GAME_STATE' || message.type === 'START_GAME' || message.type === 'SYNC_STATE') && message.payload
+        ? { ...message, payload: this.sanitizeGameStateForClient(message.payload as GameState) }
         : message;
 
     // Collect HTTP relay receivers for batch sending
@@ -2730,17 +2927,19 @@ export class P2pService {
       console.warn('Could not persist full boards to sessionStorage (quota exceeded):', err);
     }
 
-    // Reset all player scores to 0
-    const resetPlayers = this.players().map(p => ({ ...p, score: 0 }));
-    this.players.set(resetPlayers);
-    this.broadcastPlayerList();
-
     const current = this.gameState();
 
     if (current.gameMode === 'was_letzte_preis') {
       this.hostPriceGuesses.clear();
       const items = this.getFlattenedPriceItems(boards);
       if (items.length === 0) return;
+
+      const isAuction = (current.priceGame?.playStyle ?? 'guess') === 'auction' && Boolean(current.priceGame?.auction);
+      if (!isAuction) {
+        const resetPlayers = this.players().map(p => ({ ...p, score: 0 }));
+        this.players.set(resetPlayers);
+        this.broadcastPlayerList();
+      }
 
       const initPriceState: GameState = {
         ...current,
@@ -2770,11 +2969,18 @@ export class P2pService {
         }
       };
       this.gameState.set(initPriceState);
-      this.applyAuctionStartBudgets();
+      if (isAuction) {
+        this.applyAuctionStartBudgets();
+      }
       this.loadPriceRound(0, true);
       this.router.navigate(['/game']);
       return;
     }
+
+    // Reset all player scores to 0
+    const resetPlayers = this.players().map(p => ({ ...p, score: 0 }));
+    this.players.set(resetPlayers);
+    this.broadcastPlayerList();
 
     const categories = boards[0] || [];
 
@@ -3265,6 +3471,14 @@ export class P2pService {
     this.hostPriceGuesses.clear();
 
     const current = this.gameState();
+    const isAuction = current.gameMode === 'was_letzte_preis' && current.priceGame?.playStyle === 'auction' && Boolean(current.priceGame?.auction);
+    const nextAuction = isAuction ? this.buildAuctionStart(current.priceGame) : null;
+
+    if (isAuction && nextAuction) {
+      this.players.set(this.players().map(p => (p.isHost ? p : { ...p, score: nextAuction.startBudget })));
+      this.broadcastPlayerList();
+    }
+
     const nextState: GameState = {
       ...current,
       phase: 'LOBBY',
@@ -3286,7 +3500,7 @@ export class P2pService {
         overbidRule: current.priceGame?.overbidRule ?? true,
         exactBonus: current.priceGame?.exactBonus ?? 1,
         playStyle: current.priceGame?.playStyle ?? 'guess',
-        auction: current.priceGame?.auction ? this.freshAuction(current.priceGame.auction) : null
+        auction: nextAuction
       } : null
     };
     this.gameState.set(nextState);
@@ -3409,7 +3623,9 @@ export class P2pService {
               highBidderName: '',
               highBidderColor: '',
               highBidderAvatar: undefined,
-              bidCount: 0
+              bidCount: 0,
+              countdownStage: 0,
+              lastBidTimestamp: undefined
             }
           : null
       }
@@ -3465,7 +3681,7 @@ export class P2pService {
       this.broadcast({
         type: isInitialStart ? 'START_GAME' : 'GAME_STATE',
         senderId: this.myPlayerId()!,
-        payload: nextState
+        payload: this.gameState()
       });
     }
   }
@@ -3654,6 +3870,8 @@ export class P2pService {
       highBidderColor: '',
       highBidderAvatar: undefined,
       bidCount: 0,
+      countdownStage: 0,
+      lastBidTimestamp: undefined,
       budgets: {},
       lots: [],
       revealIndex: -1
@@ -3676,7 +3894,7 @@ export class P2pService {
     this.broadcastPlayerList();
   }
 
-  /** Client: place a bid. `amount` is the new total bid (must be a multiple of the step and above the current bid). */
+  /** Client: place a bid. `amount` is the new total bid (custom bazar bids >= currentBid + step allowed, capped at remaining budget). */
   placeBid(amount: number) {
     if (this.isHost()) return;
     if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) return;
@@ -3697,13 +3915,14 @@ export class P2pService {
     const player = this.players().find(p => p.id === playerId && !p.isHost);
     if (!player) return;
     const budget = a.budgets[playerId];
-    if (budget === undefined) return; // joined after the auction started
+    if (budget === undefined) return;
     if (a.highBidderId === playerId) return; // cannot outbid yourself
+    if (!Number.isFinite(rawAmount)) return;
 
     const amount = this.round2(rawAmount);
     const step = a.step || 1;
-    const onGrid = Math.abs(amount / step - Math.round(amount / step)) < 1e-6;
-    if (!onGrid || amount < this.round2(a.currentBid + step) || amount > budget) return;
+    const minNextBid = a.currentBid === 0 ? Math.min(step, 1) : this.round2(a.currentBid + step);
+    if (amount <= 0 || amount < minNextBid || amount > budget) return;
 
     const nextState: GameState = {
       ...current,
@@ -3716,7 +3935,9 @@ export class P2pService {
           highBidderName: player.name,
           highBidderColor: player.color,
           highBidderAvatar: player.avatar,
-          bidCount: a.bidCount + 1
+          bidCount: a.bidCount + 1,
+          countdownStage: 0,
+          lastBidTimestamp: Date.now()
         }
       }
     };
@@ -3735,7 +3956,65 @@ export class P2pService {
     }
   }
 
-  /** Host (or timer): the hammer falls. Highest bidder pays and keeps the item; no bid = unsold. */
+  /** Host: advance the manual auctioneer call ("Zum Ersten!" -> "Zum Zweiten!" -> "Zum Dritten!" -> sold). */
+  advanceAuctionCountdown() {
+    if (!this.isHost()) return;
+    const current = this.gameState();
+    const pg = current.priceGame;
+    const a = pg?.auction;
+    if (current.gameMode !== 'was_letzte_preis' || current.phase !== 'QUESTION' || !pg || !a || pg.subPhase !== 'AUCTION_BIDDING') return;
+
+    if (a.countdownStage < 3) {
+      const nextStage = (a.countdownStage + 1) as 0 | 1 | 2 | 3;
+      const nextState: GameState = {
+        ...current,
+        priceGame: {
+          ...pg,
+          auction: {
+            ...a,
+            countdownStage: nextStage
+          }
+        }
+      };
+      this.gameState.set(nextState);
+      this.broadcast({
+        type: 'GAME_STATE',
+        senderId: this.myPlayerId()!,
+        payload: nextState
+      });
+    } else {
+      this.closeAuctionLot();
+    }
+  }
+
+  /** Host: reset the manual auctioneer call back to normal bidding (stage 0). */
+  resetAuctionCountdown() {
+    if (!this.isHost()) return;
+    const current = this.gameState();
+    const pg = current.priceGame;
+    const a = pg?.auction;
+    if (current.gameMode !== 'was_letzte_preis' || current.phase !== 'QUESTION' || !pg || !a || pg.subPhase !== 'AUCTION_BIDDING') return;
+    if (a.countdownStage === 0) return;
+
+    const nextState: GameState = {
+      ...current,
+      priceGame: {
+        ...pg,
+        auction: {
+          ...a,
+          countdownStage: 0
+        }
+      }
+    };
+    this.gameState.set(nextState);
+    this.broadcast({
+      type: 'GAME_STATE',
+      senderId: this.myPlayerId()!,
+      payload: nextState
+    });
+  }
+
+  /** Host (or timer / 3rd call): the hammer falls. Highest bidder pays and keeps the item; no bid = unsold. */
   closeAuctionLot() {
     if (!this.isHost()) return;
     const before = this.gameState().priceGame;
@@ -3748,28 +4027,33 @@ export class P2pService {
     const item = pg.currentItem!;
 
     const budgets = { ...a.budgets };
+    const baseLotFields = {
+      roundIndex: item.roundIndex,
+      title: item.title,
+      image: item.image,
+      mediaId: item.mediaId,
+      hasImage: item.hasImage ?? Boolean(item.image || item.mediaId),
+      revealed: false
+    };
+
     let lot: AuctionLot;
     if (a.highBidderId && a.currentBid > 0) {
-      budgets[a.highBidderId] = this.round2((budgets[a.highBidderId] ?? 0) - a.currentBid);
+      budgets[a.highBidderId] = this.round2(Math.max(0, (budgets[a.highBidderId] ?? 0) - a.currentBid));
       lot = {
-        roundIndex: item.roundIndex,
-        title: item.title,
+        ...baseLotFields,
         winnerId: a.highBidderId,
         winnerName: a.highBidderName,
         winnerColor: a.highBidderColor,
         winnerAvatar: a.highBidderAvatar,
-        paid: a.currentBid,
-        revealed: false
+        paid: a.currentBid
       };
     } else {
       lot = {
-        roundIndex: item.roundIndex,
-        title: item.title,
+        ...baseLotFields,
         winnerId: null,
         winnerName: '',
         winnerColor: '',
-        paid: 0,
-        revealed: false
+        paid: 0
       };
     }
 
@@ -3783,7 +4067,7 @@ export class P2pService {
       priceGame: {
         ...pg,
         subPhase: 'AUCTION_SOLD',
-        auction: { ...a, budgets, lots: [...a.lots, lot] }
+        auction: { ...a, budgets, lots: [...a.lots, lot], countdownStage: 0 }
       }
     };
     this.gameState.set(nextState);
