@@ -1,7 +1,9 @@
 import { Component, inject, computed, OnInit, OnDestroy, effect, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { P2pService, Player, GameState, GameEvent, AuctionState } from '../../core/services/p2p.service';
+import { firstValueFrom } from 'rxjs';
+import { P2pService, Player, GameState, GameEvent, AuctionState, AuctionLot } from '../../core/services/p2p.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
 import { LogoComponent } from '../../shared/components/logo/logo.component';
 
@@ -29,8 +31,10 @@ import { PixelatedImageComponent } from '../../shared/components/pixelated-image
 export class GamePageComponent implements OnInit, OnDestroy {
   p2pService = inject(P2pService);
   audioService = inject(AudioService);
+  private http = inject(HttpClient);
   private router = inject(Router);
   private turnOverlayTimer: ReturnType<typeof setTimeout> | null = null;
+  private fetchedLotMediaIds = new Set<string>();
 
   showTurnOverlay = signal(false);
   turnOverlayName = signal('');
@@ -43,6 +47,8 @@ export class GamePageComponent implements OnInit, OnDestroy {
   submittedRoundIndex = signal<number | null>(null);
   lastSubmittedGuess = signal<number | null>(null);
   priceInputError = signal<string>('');
+  customBidInput = signal<string>('');
+  lotMediaImages = signal<Record<string, string>>({});
 
   // Decorative confetti particles for the summary podium screen
   readonly confettiPieces = [
@@ -88,7 +94,7 @@ export class GamePageComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Reset local price guess input whenever a new Was letzte Preis round begins
+    // Reset local price guess & custom bid inputs whenever a new Was letzte Preis round begins
     let lastPriceRoundIdx: number | null = null;
     effect(() => {
       const state = this.p2pService.gameState();
@@ -100,10 +106,93 @@ export class GamePageComponent implements OnInit, OnDestroy {
           this.priceInputError.set('');
           this.lastSubmittedGuess.set(null);
           this.submittedRoundIndex.set(null);
+          this.customBidInput.set('');
         }
       } else {
         lastPriceRoundIdx = null;
       }
+    });
+
+    // Trigger auction audio cues & hydrate lot media images during AUCTION_REVEAL
+    let lastPriceRoundForAudio: number | null = null;
+    let lastBidCountForAudio: number | null = null;
+    let lastCountdownStageForAudio: number | null = null;
+    let lastPriceSubPhaseForAudio: string | null = null;
+    let lastRevealIndexForAudio: number | null = null;
+    effect(() => {
+      const state = this.p2pService.gameState();
+      if (state?.gameMode !== 'was_letzte_preis' || !state.priceGame) {
+        lastPriceRoundForAudio = null;
+        lastBidCountForAudio = null;
+        lastCountdownStageForAudio = null;
+        lastPriceSubPhaseForAudio = null;
+        lastRevealIndexForAudio = null;
+        return;
+      }
+
+      const pg = state.priceGame;
+      const au = pg.auction;
+
+      if (pg.playStyle === 'auction' && au) {
+        if (lastPriceRoundForAudio !== pg.currentRoundIndex) {
+          lastPriceRoundForAudio = pg.currentRoundIndex;
+          lastBidCountForAudio = au.bidCount;
+          lastCountdownStageForAudio = au.countdownStage;
+        } else {
+          if (lastBidCountForAudio !== null && au.bidCount > lastBidCountForAudio) {
+            this.audioService.playBidSound();
+          }
+          lastBidCountForAudio = au.bidCount;
+
+          if (
+            lastCountdownStageForAudio !== null &&
+            au.countdownStage !== lastCountdownStageForAudio &&
+            (au.countdownStage === 1 || au.countdownStage === 2 || au.countdownStage === 3)
+          ) {
+            this.audioService.playCountdownCallSound(au.countdownStage);
+          }
+          lastCountdownStageForAudio = au.countdownStage;
+        }
+
+        if (
+          pg.subPhase === 'AUCTION_SOLD' &&
+          lastPriceSubPhaseForAudio !== null &&
+          lastPriceSubPhaseForAudio !== 'AUCTION_SOLD'
+        ) {
+          this.audioService.playGavelSound();
+        }
+
+        if (pg.subPhase === 'AUCTION_REVEAL') {
+          if (
+            lastRevealIndexForAudio !== null &&
+            au.revealIndex > lastRevealIndexForAudio &&
+            au.revealIndex >= 0
+          ) {
+            const lot = au.lots[au.revealIndex];
+            if (lot && lot.revealed) {
+              const isProfit = lot.winnerId ? this.lotProfit(lot) >= 0 : false;
+              this.audioService.playProfitRevealSound(isProfit);
+            }
+          }
+          lastRevealIndexForAudio = au.revealIndex;
+
+          // Hydrate any lot images referenced only via mediaId
+          for (const lot of au.lots) {
+            if (lot.mediaId && !lot.image && !this.fetchedLotMediaIds.has(lot.mediaId)) {
+              this.fetchLotMedia(lot.mediaId);
+            }
+          }
+        } else {
+          lastRevealIndexForAudio = -1;
+        }
+      } else {
+        lastPriceRoundForAudio = null;
+        lastBidCountForAudio = null;
+        lastCountdownStageForAudio = null;
+        lastRevealIndexForAudio = null;
+      }
+
+      lastPriceSubPhaseForAudio = pg.subPhase;
     });
   }
 
@@ -1075,20 +1164,99 @@ export class GamePageComponent implements OnInit, OnDestroy {
     return !!au.highBidderId && au.highBidderId === this.p2pService.myPlayerId();
   }
 
-  /** Quick-raise amounts: 1x, 5x and 10x the bid step. */
+  /** Minimum valid next bid under the Bazar auction rules. */
+  minNextBid(au: AuctionState): number {
+    const step = au.step || 1;
+    return au.currentBid === 0
+      ? Math.min(step, 1)
+      : Math.round((au.currentBid + step) * 100) / 100;
+  }
+
+  /** Quick-raise amounts: 1x, 2x and 5x the bid step. */
   raiseOptions(au: AuctionState): number[] {
-    return [au.step, au.step * 5, au.step * 10];
+    const step = au.step || 1;
+    return [step, step * 2, step * 5];
   }
 
   canRaise(au: AuctionState, raise: number): boolean {
     const budget = this.myBudget(au);
     if (budget === null || this.isHighBidder(au)) return false;
-    return Math.round((au.currentBid + raise) * 100) / 100 <= budget;
+    const nextBid = Math.round((au.currentBid + raise) * 100) / 100;
+    return nextBid >= this.minNextBid(au) && nextBid <= budget;
   }
 
   onBid(au: AuctionState, raise: number) {
     if (!this.canRaise(au, raise)) return;
     this.p2pService.placeBid(Math.round((au.currentBid + raise) * 100) / 100);
+    this.customBidInput.set('');
+  }
+
+  parsedCustomBid(): number | null {
+    const raw = this.customBidInput().trim().replace(',', '.');
+    if (!raw) return null;
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return Math.round(parsed * 100) / 100;
+  }
+
+  canCustomBid(au: AuctionState): boolean {
+    const budget = this.myBudget(au);
+    if (budget === null || this.isHighBidder(au)) return false;
+    const amount = this.parsedCustomBid();
+    if (amount === null) return false;
+    return amount >= this.minNextBid(au) && amount <= budget;
+  }
+
+  customBidValidationError(au: AuctionState): string | null {
+    const raw = this.customBidInput().trim();
+    if (!raw) return null;
+    const budget = this.myBudget(au);
+    if (budget === null) return null;
+    const amount = this.parsedCustomBid();
+    if (amount === null) return 'Bitte gib einen gültigen Betrag ein.';
+    const min = this.minNextBid(au);
+    if (amount < min) return `Mindestgebot liegt bei ${this.formatCurrency(min)}.`;
+    if (amount > budget) return `Maximal dein Guthaben von ${this.formatCurrency(budget)}.`;
+    return null;
+  }
+
+  onCustomBid(au: AuctionState) {
+    if (!this.canCustomBid(au)) return;
+    const amount = this.parsedCustomBid();
+    if (amount === null) return;
+    this.p2pService.placeBid(amount);
+    this.customBidInput.set('');
+  }
+
+  canAllIn(au: AuctionState): boolean {
+    const budget = this.myBudget(au);
+    if (budget === null || this.isHighBidder(au) || budget <= 0) return false;
+    return budget >= this.minNextBid(au);
+  }
+
+  onAllIn(au: AuctionState) {
+    const budget = this.myBudget(au);
+    if (budget === null || !this.canAllIn(au)) return;
+    this.p2pService.placeBid(Math.round(budget * 100) / 100);
+    this.customBidInput.set('');
+  }
+
+  onAdvanceAuctionCountdown() {
+    this.p2pService.advanceAuctionCountdown();
+  }
+
+  onResetAuctionCountdown() {
+    this.p2pService.resetAuctionCountdown();
+  }
+
+  getCountdownActionLabel(au: AuctionState): string {
+    switch (au.countdownStage) {
+      case 0: return '☝️ Zum Ersten!';
+      case 1: return '✌️ Zum Zweiten!';
+      case 2: return '🔨 Zum Dritten!';
+      case 3: return au.highBidderId ? '💰 Verkauft! (Zuschlag)' : '⏭️ Ohne Gebot abschließen';
+      default: return '☝️ Zum Ersten!';
+    }
   }
 
   onCloseAuctionLot() {
@@ -1097,6 +1265,36 @@ export class GamePageComponent implements OnInit, OnDestroy {
 
   onRevealNextAuctionLot() {
     this.p2pService.revealNextAuctionLot();
+  }
+
+  spotlightLot(au: AuctionState): AuctionLot | null {
+    if (au.revealIndex < 0 || au.revealIndex >= au.lots.length) return null;
+    return au.lots[au.revealIndex] ?? null;
+  }
+
+  revealedLotsCount(au: AuctionState): number {
+    return Math.max(0, Math.min(au.lots.length, au.revealIndex + 1));
+  }
+
+  getLotImage(lot: AuctionLot | null | undefined): string | null {
+    if (!lot) return null;
+    if (lot.image) return lot.image;
+    if (lot.mediaId) return this.lotMediaImages()[lot.mediaId] ?? null;
+    return null;
+  }
+
+  private async fetchLotMedia(mediaId: string) {
+    this.fetchedLotMediaIds.add(mediaId);
+    try {
+      const res = await firstValueFrom(
+        this.http.get<{ image?: string }>(`/api/p2p/media/${encodeURIComponent(mediaId)}`)
+      );
+      if (res?.image) {
+        this.lotMediaImages.update((prev) => ({ ...prev, [mediaId]: res.image! }));
+      }
+    } catch (err) {
+      console.warn('Failed to load auction lot image:', err);
+    }
   }
 
   lotProfit(lot: { actualPrice?: number; paid: number }): number {

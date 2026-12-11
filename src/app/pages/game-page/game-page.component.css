@@ -358,11 +358,251 @@
   animation: confetti-fall linear infinite;
 }
 
+/* =========================================================
+   WAS LETZTE PREIS? BAZAR / AUCTION ANIMATIONS
+   ========================================================= */
+
+@keyframes bidPopA {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(241, 184, 20, 0.55);
+  }
+  35% {
+    transform: scale(1.022);
+    box-shadow: 0 0 28px 4px rgba(241, 184, 20, 0.45);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px 0 rgba(241, 184, 20, 0.12);
+  }
+}
+
+@keyframes bidPopB {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  }
+  35% {
+    transform: scale(1.022);
+    box-shadow: 0 0 28px 4px rgba(241, 184, 20, 0.45);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px 0 rgba(241, 184, 20, 0.12);
+  }
+}
+
+@keyframes bidShimmerSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.bid-card-shell {
+  position: relative;
+  overflow: hidden;
+}
+
+.bid-pop-even {
+  animation: bidPopA 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bid-pop-odd {
+  animation: bidPopB 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bid-pop-even::after,
+.bid-pop-odd::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 50%, transparent 100%);
+  pointer-events: none;
+  animation: bidShimmerSweep 0.7s ease-out both;
+}
+
+/* Auctioneer Countdown Calls ("Zum Ersten, Zum Zweiten, Zum Dritten!") */
+@keyframes gavelSwing {
+  0%, 100% { transform: rotate(-14deg) scale(1); }
+  50% { transform: rotate(18deg) scale(1.1); }
+}
+
+@keyframes stageOnePulse {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.25), inset 0 0 14px rgba(245, 158, 11, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(245, 158, 11, 0.55), inset 0 0 22px rgba(245, 158, 11, 0.18);
+  }
+}
+
+@keyframes stageTwoPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 22px rgba(249, 115, 22, 0.38), inset 0 0 16px rgba(249, 115, 22, 0.14);
+  }
+  50% {
+    transform: scale(1.015);
+    box-shadow: 0 0 42px rgba(249, 115, 22, 0.72), inset 0 0 28px rgba(249, 115, 22, 0.26);
+  }
+}
+
+@keyframes stageThreeShake {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  15% { transform: translate3d(-3px, 1px, 0) scale(1.02); }
+  30% { transform: translate3d(3px, -1px, 0) scale(1.02); }
+  45% { transform: translate3d(-2px, -1px, 0) scale(1.015); }
+  60% { transform: translate3d(2px, 1px, 0) scale(1.015); }
+  75% { transform: translate3d(-1px, 0, 0) scale(1.01); }
+}
+
+@keyframes shockwaveRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.auction-call-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+}
+
+.auction-call-stage-1 {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.14) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  animation: scaleUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both, stageOnePulse 1.6s ease-in-out infinite;
+}
+
+.auction-call-stage-2 {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.28) 0%, rgba(234, 88, 12, 0.18) 100%);
+  border: 2px solid rgba(251, 146, 60, 0.72);
+  animation: scaleUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both, stageTwoPulse 1.1s ease-in-out infinite;
+}
+
+.auction-call-stage-3 {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.34) 0%, rgba(241, 184, 20, 0.24) 100%);
+  border: 2px solid rgba(248, 113, 113, 0.85);
+  box-shadow: 0 0 40px rgba(239, 68, 68, 0.55), inset 0 0 26px rgba(241, 184, 20, 0.2);
+  animation: stageThreeShake 0.75s ease-in-out infinite;
+}
+
+.auction-gavel-swing {
+  display: inline-flex;
+  animation: gavelSwing 0.9s ease-in-out infinite;
+  transform-origin: bottom right;
+}
+
+.auction-shockwave-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  pointer-events: none;
+  animation: shockwaveRing 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* AUCTION_SOLD celebratory gavel slam */
+@keyframes gavelSlam {
+  0% {
+    transform: rotate(-45deg) scale(1.6) translateY(-16px);
+    opacity: 0;
+  }
+  55% {
+    transform: rotate(10deg) scale(0.95) translateY(3px);
+    opacity: 1;
+  }
+  75% {
+    transform: rotate(-4deg) scale(1.08) translateY(-2px);
+  }
+  100% {
+    transform: rotate(0deg) scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.auction-gavel-slam {
+  display: inline-flex;
+  animation: gavelSlam 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auction-sold-banner {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 45px rgba(241, 184, 20, 0.22), inset 0 0 25px rgba(16, 185, 129, 0.12);
+}
+
+/* AUCTION_REVEAL spotlight reveal animations */
+@keyframes spotlightRevealA {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+    filter: brightness(1.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.015) translateY(-2px);
+    filter: brightness(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes spotlightRevealB {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+    filter: brightness(1.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.015) translateY(-2px);
+    filter: brightness(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+.lot-reveal-even {
+  animation: spotlightRevealA 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lot-reveal-odd {
+  animation: spotlightRevealB 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .confetti-piece,
   .winner-card,
   .winner-card::after,
-  .buzzer-glow-active::before {
+  .buzzer-glow-active::before,
+  .bid-pop-even,
+  .bid-pop-odd,
+  .bid-pop-even::after,
+  .bid-pop-odd::after,
+  .auction-call-stage-1,
+  .auction-call-stage-2,
+  .auction-call-stage-3,
+  .auction-gavel-swing,
+  .auction-shockwave-ring,
+  .auction-gavel-slam,
+  .lot-reveal-even,
+  .lot-reveal-odd {
     animation: none !important;
   }
 }
