@@ -316,4 +316,292 @@ describe('P2pService', () => {
     (service as any).handleHostTimerTimeout();
     expect(service.players().find(p => p.id === 'p2')?.score).toBe(300);
   });
+
+  describe('Was letzte Preis? Bazar/Auction engine', () => {
+    function setupAuctionHost(startBudget = 1100, step = 10, buzzerTimeout = 0) {
+      service.isHost.set(true);
+      service.roomCode.set('AUCT01');
+      service.myPlayerId.set('AUCT01');
+      service.connectionState.set('connected');
+      service.teamMode.set(false);
+      service.players.set([
+        { id: 'AUCT01', name: 'Moderator', color: '#f1b814', isHost: true, score: 0, ping: 0 },
+        { id: 'p1', name: 'Alice', color: '#3b82f6', avatar: 'b1e1m1a0', isHost: false, score: 0, isOffline: false, ping: 0 },
+        { id: 'p2', name: 'Bob', color: '#ef4444', avatar: 'b2e2m2a1', isHost: false, score: 0, isOffline: false, ping: 0 }
+      ]);
+
+      const boards = [[
+        {
+          name: 'Produkte',
+          questions: [
+            {
+              value: 250,
+              text: 'Retro Konsole',
+              answer: 'Geheimnotiz Konsole',
+              description: 'Nur für Admin zum Vorlesen: OVP mit 2 Controllern',
+              image: 'data:image/png;base64,CONSOLEIMG'
+            },
+            {
+              value: 100,
+              text: 'Toaster Deluxe',
+              answer: 'Geheimnotiz Toaster',
+              description: 'Nur für Admin: leicht verbeult'
+            }
+          ]
+        }
+      ]];
+
+      const base = (service as any).createInitialGameState();
+      service.gameState.set({
+        ...base,
+        phase: 'LOBBY',
+        gameMode: 'was_letzte_preis',
+        buzzerTimeout,
+        autoStartTimer: false,
+        priceGame: {
+          subPhase: 'GUESSING',
+          currentRoundIndex: 0,
+          totalRounds: 0,
+          currentItem: null,
+          submittedPlayerIds: [],
+          revealedGuesses: [],
+          allOverbid: false,
+          roundWinners: [],
+          overbidRule: true,
+          exactBonus: 1,
+          playStyle: 'auction',
+          auction: (service as any).freshAuction({ startBudget, step })
+        }
+      });
+
+      const sentMessages: any[] = [];
+      for (const pid of ['p1', 'p2']) {
+        (service as any).hostConnectionMap.set(pid, {
+          peer: pid,
+          open: true,
+          send: (d: any) => sentMessages.push({ to: pid, msg: d }),
+          close: () => {}
+        });
+      }
+
+      return { boards, sentMessages };
+    }
+
+    it('should redact description, actualPrice, and note for non-host clients across START_GAME, GAME_STATE, and SYNC_STATE while keeping host state intact', async () => {
+      const { boards, sentMessages } = setupAuctionHost(1100, 10);
+      service.startGame(boards);
+
+      // Flush media upload request and wait for async loadPriceRound broadcast
+      const mediaReq = httpMock.expectOne('/api/p2p/media');
+      mediaReq.flush({ mediaId: 'media-lot-0' });
+      await new Promise(resolve => setTimeout(resolve, 0));
+
+      // Host retains secret info locally
+      const hostItem = service.gameState().priceGame?.currentItem;
+      expect(hostItem?.actualPrice).toBe(250);
+      expect(hostItem?.description).toContain('Nur für Admin');
+      expect(hostItem?.note).toBe('Geheimnotiz Konsole');
+      expect(hostItem?.mediaId).toBe('media-lot-0');
+
+      // Sanitized outbound START_GAME / GAME_STATE hides all secrets & stripped media in auction mode
+      const outbound = sentMessages.find(m => m.msg.type === 'START_GAME' || m.msg.type === 'GAME_STATE');
+      expect(outbound).toBeDefined();
+      const clientItem = outbound.msg.payload.priceGame.currentItem;
+      expect(clientItem.actualPrice).toBeUndefined();
+      expect(clientItem.description).toBeUndefined();
+      expect(clientItem.note).toBeUndefined();
+      expect(clientItem.image).toBeUndefined();
+      expect(clientItem.mediaId).toBe('media-lot-0');
+
+      // SYNC_STATE also sanitizes
+      sentMessages.length = 0;
+      service.broadcast({
+        type: 'SYNC_STATE',
+        senderId: 'AUCT01',
+        payload: service.gameState()
+      });
+      const syncMsg = sentMessages.find(m => m.msg.type === 'SYNC_STATE');
+      expect(syncMsg.msg.payload.priceGame.currentItem.actualPrice).toBeUndefined();
+      expect(syncMsg.msg.payload.priceGame.currentItem.description).toBeUndefined();
+      expect(syncMsg.msg.payload.priceGame.currentItem.note).toBeUndefined();
+
+      // Classic 'guess' mode reveals actualPrice & note ONLY in REVEAL_PRICE, while description remains host-only
+      const classicState: GameState = {
+        ...service.gameState(),
+        priceGame: {
+          ...service.gameState().priceGame!,
+          playStyle: 'guess',
+          subPhase: 'GUESSING',
+          auction: null
+        }
+      };
+      const sanitizedGuessing = service.sanitizeGameStateForClient(classicState);
+      expect(sanitizedGuessing.priceGame?.currentItem?.actualPrice).toBeUndefined();
+      expect(sanitizedGuessing.priceGame?.currentItem?.note).toBeUndefined();
+      expect(sanitizedGuessing.priceGame?.currentItem?.description).toBeUndefined();
+
+      const classicRevealState: GameState = {
+        ...classicState,
+        priceGame: {
+          ...classicState.priceGame!,
+          subPhase: 'REVEAL_PRICE'
+        }
+      };
+      const sanitizedReveal = service.sanitizeGameStateForClient(classicRevealState);
+      expect(sanitizedReveal.priceGame?.currentItem?.actualPrice).toBe(250);
+      expect(sanitizedReveal.priceGame?.currentItem?.note).toBe('Geheimnotiz Konsole');
+      expect(sanitizedReveal.priceGame?.currentItem?.description).toBeUndefined();
+    });
+
+    it('should assign startBudget to lobby players and late-joining players in auction mode', () => {
+      const { boards } = setupAuctionHost(1500, 25);
+      service.startGame(boards);
+
+      const au = service.gameState().priceGame?.auction;
+      expect(au?.budgets['p1']).toBe(1500);
+      expect(au?.budgets['p2']).toBe(1500);
+      expect(service.players().find(p => p.id === 'p1')?.score).toBe(1500);
+      expect(service.players().find(p => p.id === 'p2')?.score).toBe(1500);
+
+      // Late-joining player gets startBudget as well
+      const lateMessages: any[] = [];
+      const lateConn = new HttpRelayConnection('relay_late', 'AUCT01', (service as any).http, {
+        name: 'Charlie',
+        color: '#10b981',
+        avatar: 'b1e1m1a0'
+      });
+      lateConn.send = (d: any) => lateMessages.push(d);
+      (service as any).handleIncomingConnection(lateConn);
+
+      const lateAck = lateMessages.find(m => m.type === 'JOIN_ACK');
+      expect(lateAck.payload.success).toBeTrue();
+      expect(lateAck.payload.gameState.priceGame.auction.budgets['relay_late']).toBe(1500);
+      expect(service.players().find(p => p.id === 'relay_late')?.score).toBe(1500);
+    });
+
+    it('should allow custom bazar bids capped at budget, enforce minNextBid, prevent self-outbid, and reset countdownStage on bid', () => {
+      const { boards } = setupAuctionHost(300, 10);
+      service.startGame(boards);
+
+      // Custom bazar opening bid of 125€ (off-grid for step 10) is accepted
+      (service as any).handleHostBid('p1', 125);
+      let au = service.gameState().priceGame!.auction!;
+      expect(au.currentBid).toBe(125);
+      expect(au.highBidderId).toBe('p1');
+      expect(au.bidCount).toBe(1);
+      expect(au.countdownStage).toBe(0);
+      expect(au.lastBidTimestamp).toBeGreaterThan(0);
+
+      // Cannot outbid yourself
+      (service as any).handleHostBid('p1', 150);
+      au = service.gameState().priceGame!.auction!;
+      expect(au.currentBid).toBe(125);
+      expect(au.bidCount).toBe(1);
+
+      // Bid smaller than currentBid + step (125 + 10 = 135) is rejected
+      (service as any).handleHostBid('p2', 130);
+      au = service.gameState().priceGame!.auction!;
+      expect(au.currentBid).toBe(125);
+      expect(au.highBidderId).toBe('p1');
+
+      // Bid exceeding budget (300) is rejected
+      (service as any).handleHostBid('p2', 301);
+      au = service.gameState().priceGame!.auction!;
+      expect(au.currentBid).toBe(125);
+
+      // Advance countdown to stage 2, then a valid custom bid resets countdownStage to 0
+      service.advanceAuctionCountdown();
+      service.advanceAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(2);
+
+      (service as any).handleHostBid('p2', 142);
+      au = service.gameState().priceGame!.auction!;
+      expect(au.currentBid).toBe(142);
+      expect(au.highBidderId).toBe('p2');
+      expect(au.bidCount).toBe(2);
+      expect(au.countdownStage).toBe(0);
+    });
+
+    it('should advance countdownStage 0->1->2->3->AUCTION_SOLD, support resetAuctionCountdown, and redact unrevealed lot actualPrice', () => {
+      const { boards } = setupAuctionHost(500, 10);
+      service.startGame(boards);
+
+      (service as any).handleHostBid('p1', 150);
+
+      service.advanceAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(1);
+      service.resetAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(0);
+
+      service.advanceAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(1);
+      service.advanceAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(2);
+      service.advanceAuctionCountdown();
+      expect(service.gameState().priceGame!.auction!.countdownStage).toBe(3);
+
+      // Advancing from stage 3 closes the lot and transitions to AUCTION_SOLD
+      service.advanceAuctionCountdown();
+      const pg = service.gameState().priceGame!;
+      expect(pg.subPhase).toBe('AUCTION_SOLD');
+      expect(pg.auction!.countdownStage).toBe(0);
+      expect(pg.auction!.budgets['p1']).toBe(350);
+      expect(service.players().find(p => p.id === 'p1')?.score).toBe(350);
+      expect(pg.auction!.lots.length).toBe(1);
+      expect(pg.auction!.lots[0].revealed).toBeFalse();
+      expect(pg.auction!.lots[0].actualPrice).toBeUndefined();
+      expect(pg.auction!.lots[0].paid).toBe(150);
+      expect(pg.auction!.lots[0].hasImage).toBeTrue();
+    });
+
+    it('should reveal lots one-by-one at AUCTION_REVEAL, apply profit/loss to winner scores, and endGame after last lot', () => {
+      const { boards } = setupAuctionHost(1000, 10);
+      service.startGame(boards);
+
+      // Round 0: actualPrice = 250, Alice wins for 150 (profit +100 -> final 1100)
+      (service as any).handleHostBid('p1', 150);
+      service.closeAuctionLot();
+
+      // Round 1: actualPrice = 100, Bob wins for 180 (loss -80 -> final 920)
+      service.nextPriceRound();
+      expect(service.gameState().priceGame!.currentRoundIndex).toBe(1);
+      expect(service.gameState().priceGame!.subPhase).toBe('AUCTION_BIDDING');
+      (service as any).handleHostBid('p2', 180);
+      service.closeAuctionLot();
+
+      // After last round, nextPriceRound enters AUCTION_REVEAL
+      service.nextPriceRound();
+      expect(service.gameState().priceGame!.subPhase).toBe('AUCTION_REVEAL');
+      expect(service.gameState().priceGame!.auction!.revealIndex).toBe(-1);
+
+      // Reveal Lot 0
+      service.revealNextAuctionLot();
+      let au = service.gameState().priceGame!.auction!;
+      expect(au.revealIndex).toBe(0);
+      expect(au.lots[0].revealed).toBeTrue();
+      expect(au.lots[0].actualPrice).toBe(250);
+      expect(au.lots[1].revealed).toBeFalse();
+      expect(au.lots[1].actualPrice).toBeUndefined();
+      expect(service.players().find(p => p.id === 'p1')?.score).toBe(1100);
+      expect(service.players().find(p => p.id === 'p2')?.score).toBe(820);
+
+      // Verify client sanitization hides lot 1's actualPrice while preserving lot 0's
+      const sanitized = service.sanitizeGameStateForClient(service.gameState());
+      expect(sanitized.priceGame!.auction!.lots[0].actualPrice).toBe(250);
+      expect(sanitized.priceGame!.auction!.lots[1].actualPrice).toBeUndefined();
+
+      // Reveal Lot 1
+      service.revealNextAuctionLot();
+      au = service.gameState().priceGame!.auction!;
+      expect(au.revealIndex).toBe(1);
+      expect(au.lots[1].revealed).toBeTrue();
+      expect(au.lots[1].actualPrice).toBe(100);
+      expect(service.players().find(p => p.id === 'p2')?.score).toBe(920);
+      expect(service.gameState().phase).toBe('QUESTION');
+
+      // Next revealNextAuctionLot call ends the game -> SUMMARY
+      service.revealNextAuctionLot();
+      expect(service.gameState().phase).toBe('SUMMARY');
+    });
+  });
 });
