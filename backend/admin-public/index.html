@@ -18,6 +18,148 @@
 
   <!-- Custom Stylesheet -->
   <link rel="stylesheet" href="style.css">
+  <style>
+    .mode-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--border-radius);
+      backdrop-filter: blur(16px);
+    }
+    .mode-filter-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .mode-pills {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--transition-speed);
+    }
+    .mode-pill:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .mode-pill.active {
+      background: rgba(99, 102, 241, 0.22);
+      border-color: var(--accent-purple);
+      color: var(--text-primary);
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.25);
+    }
+    .mode-pill.active[data-mode="was_letzte_preis"] {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: var(--accent-green);
+      color: #6ee7b7;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.2);
+    }
+    .mode-pill.active[data-mode="jeopardy"] {
+      background: rgba(6, 182, 212, 0.2);
+      border-color: var(--accent-blue);
+      color: #67e8f9;
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.2);
+    }
+    .wlp-charts-grid,
+    .wlp-breakdowns-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+    .wlp-summary-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+    }
+    .wlp-mini-kpi {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .wlp-mini-kpi-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .wlp-mini-kpi-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .wlp-mini-kpi-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .breakdown-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .breakdown-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .breakdown-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.9rem;
+    }
+    .breakdown-bar-track {
+      height: 8px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .breakdown-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981, #06b6d4);
+      transition: width 0.35s ease;
+    }
+    .breakdown-bar-fill.platform-fill {
+      background: linear-gradient(90deg, #6366f1, #a855f7);
+    }
+    .amber-bg {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+    }
+    .text-muted {
+      color: var(--text-muted);
+    }
+    @media (max-width: 1024px) {
+      .wlp-charts-grid,
+      .wlp-breakdowns-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
 <body>
 
@@ -58,6 +200,9 @@
       <nav class="sidebar-nav">
         <button class="nav-item active" onclick="switchTab('dashboard')">
           <i data-lucide="layout-dashboard"></i> Dashboard
+        </button>
+        <button class="nav-item" onclick="switchTab('wlp')">
+          <i data-lucide="tag"></i> Was letzte Preis?
         </button>
         <button class="nav-item" onclick="switchTab('users')">
           <i data-lucide="users"></i> Benutzer
@@ -110,6 +255,19 @@
 
       <!-- TAB: Dashboard -->
       <section id="tab-dashboard" class="tab-panel active">
+        <!-- Game-Mode Filter Bar -->
+        <div class="mode-filter-bar">
+          <div class="mode-filter-label">
+            <i data-lucide="sliders-horizontal" style="width: 16px; height: 16px;"></i>
+            <span>Spielmodus-Filter:</span>
+          </div>
+          <div class="mode-pills" id="dashboard-mode-pills">
+            <button type="button" class="mode-pill active" data-mode="all" onclick="setDashboardMode('all')">Alle Modi</button>
+            <button type="button" class="mode-pill" data-mode="jeopardy" onclick="setDashboardMode('jeopardy')">⚡ Jeopardy</button>
+            <button type="button" class="mode-pill" data-mode="was_letzte_preis" onclick="setDashboardMode('was_letzte_preis')">🏷️ Was letzte Preis?</button>
+          </div>
+        </div>
+
         <!-- Stats Grid -->
         <div class="stats-grid">
           <div class="stat-card">
@@ -126,7 +284,7 @@
               <i data-lucide="library"></i>
             </div>
             <div class="stat-details">
-              <h3>Quizzes insgesamt</h3>
+              <h3 id="stat-quizzes-label">Quizzes insgesamt</h3>
               <p class="stat-number" id="stat-quizzes">-</p>
               <small id="stat-quizzes-breakdown" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
             </div>
@@ -136,8 +294,9 @@
               <i data-lucide="globe"></i>
             </div>
             <div class="stat-details">
-              <h3>Öffentliche Quizzes</h3>
+              <h3 id="stat-public-label">Öffentliche Quizzes</h3>
               <p class="stat-number" id="stat-public">-</p>
+              <small id="stat-public-breakdown" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
             </div>
           </div>
           <div class="stat-card">
@@ -145,7 +304,7 @@
               <i data-lucide="play-circle"></i>
             </div>
             <div class="stat-details">
-              <h3>Erstellte Lobbys</h3>
+              <h3 id="stat-lobbies-label">Erstellte Lobbys</h3>
               <p class="stat-number" id="stat-lobbies">-</p>
               <small id="stat-lobbies-breakdown" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
             </div>
@@ -209,6 +368,185 @@
             </div>
           </div>
         </div>
+
+        <!-- Prominent "Was letzte Preis?" Dashboard Summary Panel -->
+        <div class="grid-card">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span class="badge badge-success" style="font-size: 0.8rem;">🏷️ Was letzte Preis?</span>
+              <h2 style="margin: 0;">„Was letzte Preis?“ Statistik (Kurzübersicht)</h2>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('wlp')">
+              <i data-lucide="bar-chart-3" class="btn-icon-sz"></i> Detail-Statistik öffnen
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="wlp-summary-strip">
+              <div class="wlp-mini-kpi">
+                <div class="wlp-mini-kpi-label">WLP Sets</div>
+                <div class="wlp-mini-kpi-value" id="dash-wlp-sets">-</div>
+                <div class="wlp-mini-kpi-sub" id="dash-wlp-sets-sub">-</div>
+              </div>
+              <div class="wlp-mini-kpi">
+                <div class="wlp-mini-kpi-label">WLP Lobbies (7 Tage)</div>
+                <div class="wlp-mini-kpi-value" id="dash-wlp-lobbies-7d">-</div>
+                <div class="wlp-mini-kpi-sub" id="dash-wlp-lobbies-total">Gesamt: -</div>
+              </div>
+              <div class="wlp-mini-kpi">
+                <div class="wlp-mini-kpi-label">Produkte gesamt</div>
+                <div class="wlp-mini-kpi-value" id="dash-wlp-products">-</div>
+                <div class="wlp-mini-kpi-sub" id="dash-wlp-products-avg">Ø - / Set</div>
+              </div>
+              <div class="wlp-mini-kpi">
+                <div class="wlp-mini-kpi-label">Ø Produktpreis</div>
+                <div class="wlp-mini-kpi-value" id="dash-wlp-avg-price">-</div>
+                <div class="wlp-mini-kpi-sub" id="dash-wlp-price-range">Min/Max: -</div>
+              </div>
+              <div class="wlp-mini-kpi">
+                <div class="wlp-mini-kpi-label">Admin-Text & Bild</div>
+                <div class="wlp-mini-kpi-value" id="dash-wlp-desc">-</div>
+                <div class="wlp-mini-kpi-sub" id="dash-wlp-img">Mit Bild: -</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: Was letzte Preis? Statistik -->
+      <section id="tab-wlp" class="tab-panel">
+        <!-- WLP KPI Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon green-bg">
+              <i data-lucide="tag"></i>
+            </div>
+            <div class="stat-details">
+              <h3>WLP Sets</h3>
+              <p class="stat-number" id="wlp-stat-quizzes">-</p>
+              <small id="wlp-stat-quizzes-sub" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon blue-bg">
+              <i data-lucide="globe"></i>
+            </div>
+            <div class="stat-details">
+              <h3>Öffentlich vs. Privat</h3>
+              <p class="stat-number" id="wlp-stat-visibility">-</p>
+              <small id="wlp-stat-visibility-sub" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon purple-bg">
+              <i data-lucide="play-circle"></i>
+            </div>
+            <div class="stat-details">
+              <h3>WLP Lobbies</h3>
+              <p class="stat-number" id="wlp-stat-lobbies">-</p>
+              <small id="wlp-stat-lobbies-sub" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon orange-bg">
+              <i data-lucide="package"></i>
+            </div>
+            <div class="stat-details">
+              <h3>Produkte gesamt</h3>
+              <p class="stat-number" id="wlp-stat-products">-</p>
+              <small id="wlp-stat-products-sub" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon amber-bg">
+              <i data-lucide="euro"></i>
+            </div>
+            <div class="stat-details">
+              <h3>Ø Produktpreis</h3>
+              <p class="stat-number" id="wlp-stat-avg-price">-</p>
+              <small id="wlp-stat-price-range" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon blue-bg" style="background: linear-gradient(135deg, #14b8a6, #0d9488);">
+              <i data-lucide="file-text"></i>
+            </div>
+            <div class="stat-details">
+              <h3>Admin-Beschreibung</h3>
+              <p class="stat-number" id="wlp-stat-descriptions">-</p>
+              <small id="wlp-stat-images" style="font-size: 0.72rem; color: var(--text-secondary);"></small>
+            </div>
+          </div>
+        </div>
+
+        <!-- WLP Charts -->
+        <div class="wlp-charts-grid">
+          <div class="grid-card chart-card">
+            <div class="card-header">
+              <h2 id="wlpActivityChartTitle">WLP Lobbies & WLP Sets über Zeit</h2>
+            </div>
+            <div class="card-body">
+              <canvas id="wlpActivityChart"></canvas>
+            </div>
+          </div>
+          <div class="grid-card chart-card">
+            <div class="card-header">
+              <h2 id="wlpModeCompareChartTitle">Modus-Vergleich: Lobbys (Jeopardy vs. Preis)</h2>
+            </div>
+            <div class="card-body">
+              <canvas id="wlpModeCompareChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Produkt-Kategorien & Top Plattformen -->
+        <div class="wlp-breakdowns-grid">
+          <div class="grid-card">
+            <div class="card-header">
+              <h2>Top Produkt-Kategorien</h2>
+            </div>
+            <div class="card-body" id="wlp-top-categories">
+              <p class="text-muted text-center">Lade Kategorien...</p>
+            </div>
+          </div>
+          <div class="grid-card">
+            <div class="card-header">
+              <h2>Top Plattformen</h2>
+            </div>
+            <div class="card-body" id="wlp-top-platforms">
+              <p class="text-muted text-center">Lade Plattformen...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent WLP Sets Table -->
+        <div class="grid-card">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <h2 style="margin: 0;">Neueste „Was letzte Preis?“ Sets</h2>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openWlpInQuizzes()">
+              <i data-lucide="library" class="btn-icon-sz"></i> Alle WLP Sets verwalten
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Set-Name</th>
+                    <th>Ersteller</th>
+                    <th>Produkte</th>
+                    <th>Status</th>
+                    <th>Sichtbarkeit</th>
+                    <th>Erstellt am</th>
+                    <th class="text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="wlp-recent-quizzes-body">
+                  <tr><td colspan="7" class="text-center">Lade WLP Sets...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB: Users -->
@@ -251,6 +589,18 @@
 
       <!-- TAB: Quizzes -->
       <section id="tab-quizzes" class="tab-panel">
+        <!-- Game-Mode Filter Bar for Quizzes -->
+        <div class="mode-filter-bar">
+          <div class="mode-filter-label">
+            <i data-lucide="sliders-horizontal" style="width: 16px; height: 16px;"></i>
+            <span>Spielmodus-Filter:</span>
+          </div>
+          <div class="mode-pills" id="quiz-mode-pills">
+            <button type="button" class="mode-pill active" data-mode="all" onclick="setQuizMode('all')">Alle Modi</button>
+            <button type="button" class="mode-pill" data-mode="jeopardy" onclick="setQuizMode('jeopardy')">⚡ Jeopardy</button>
+            <button type="button" class="mode-pill" data-mode="was_letzte_preis" onclick="setQuizMode('was_letzte_preis')">🏷️ Was letzte Preis?</button>
+          </div>
+        </div>
         <div class="grid-card">
           <div class="card-header table-actions-header">
             <div class="search-box">
@@ -260,7 +610,7 @@
             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
               <div class="filter-group">
                 <label for="quizModeFilter">Modus:</label>
-                <select id="quizModeFilter" onchange="filterQuizzes()">
+                <select id="quizModeFilter" onchange="setQuizMode(this.value)">
                   <option value="all">Alle Modi</option>
                   <option value="jeopardy">Jeopardy!</option>
                   <option value="was_letzte_preis">Was letzte Preis?</option>

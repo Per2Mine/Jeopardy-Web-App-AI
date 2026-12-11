@@ -352,59 +352,105 @@
                 </div>
 
                 @if (selectedGameMode() === 'was_letzte_preis') {
-                  <!-- Play style: classic guessing vs. auction with start budget -->
-                  <div class="flex flex-col gap-2" role="radiogroup" aria-label="Spielstil">
-                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        role="radio"
-                        [attr.aria-checked]="priceStyle() === 'guess'"
-                        title="Alle tippen den Preis, am nächsten dran gewinnt Punkte."
-                        (click)="priceStyle.set('guess')"
-                        [class]="'text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ' +
-                                 (priceStyle() === 'guess' ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15' : 'bg-black/25 border-white/10 hover:border-white/25')">
-                        <div class="text-xs font-black text-white">🎯 Preise schätzen</div>
-                      </button>
+                  <!-- Play style: Bazar/Auction with start budget vs. classic price guessing -->
+                  <div class="flex flex-col gap-2.5" role="radiogroup" aria-label="Spielvariante">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
                         role="radio"
                         [attr.aria-checked]="priceStyle() === 'auction'"
-                        title="Alle bieten mit gleichem Budget, am Ende werden die echten Preise aufgedeckt."
+                        title="Alle bieten live mit gleichem Startguthaben. Am Ende werden die echten Preise aufgedeckt — wer unter Originalpreis kauft, macht Gewinn!"
                         (click)="priceStyle.set('auction')"
-                        [class]="'text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer ' +
+                        [class]="'text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-0.5 ' +
                                  (priceStyle() === 'auction' ? 'bg-jeopardy-gold/15 border-jeopardy-gold shadow-md shadow-jeopardy-gold/10' : 'bg-black/25 border-white/10 hover:border-white/25')">
-                        <div class="text-xs font-black text-white">🔨 Auktion (Startbudget)</div>
+                        <div class="flex items-center justify-between gap-1.5">
+                          <span class="text-xs font-black text-white">🔨 Bazar / Auktion</span>
+                          <span class="text-[0.5625rem] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-jeopardy-gold/20 text-jeopardy-gold border border-jeopardy-gold/30">Live</span>
+                        </div>
+                        <span class="text-[0.625rem] text-white/60 leading-snug">Mit Startguthaben live auf Produkte bieten</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        [attr.aria-checked]="priceStyle() === 'guess'"
+                        title="Alle tippen verdeckt den Preis, am nächsten dran gewinnt Punkte."
+                        (click)="priceStyle.set('guess')"
+                        [class]="'text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-0.5 ' +
+                                 (priceStyle() === 'guess' ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/15' : 'bg-black/25 border-white/10 hover:border-white/25')">
+                        <div class="flex items-center justify-between gap-1.5">
+                          <span class="text-xs font-black text-white">🎯 Preise schätzen</span>
+                          <span class="text-[0.5625rem] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Klassisch</span>
+                        </div>
+                        <span class="text-[0.625rem] text-white/60 leading-snug">Verdeckt den Originalpreis tippen</span>
                       </button>
                     </div>
 
                     @if (priceStyle() === 'auction') {
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
-                        <div class="flex flex-col gap-1">
-                          <label for="auction-budget" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Startbudget</label>
-                          <div class="relative">
-                            <input
-                              id="auction-budget"
-                              type="text"
-                              inputmode="numeric"
-                              class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 pr-8 rounded-xl text-sm text-white transition-all duration-200"
-                              [value]="auctionBudget()"
-                              (input)="onNumericInput('auctionBudget', $event)" />
-                            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-white/50">€</span>
+                      <div class="flex flex-col gap-2.5 p-3 rounded-xl bg-jeopardy-gold/[0.06] border border-jeopardy-gold/20 animate-fade-in">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div class="flex flex-col gap-1.5">
+                            <label for="auction-budget" class="block text-[0.6875rem] font-bold text-white/80 uppercase tracking-wider">
+                              Startguthaben (Startwert)
+                            </label>
+                            <div class="relative">
+                              <input
+                                id="auction-budget"
+                                type="text"
+                                inputmode="numeric"
+                                class="w-full bg-jeopardy-blue/25 border border-white/15 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-gold focus:ring-4 focus:ring-jeopardy-gold/20 outline-none px-3 py-2 pr-8 rounded-xl text-sm font-bold text-white transition-all duration-200"
+                                [value]="auctionBudget()"
+                                (input)="onNumericInput('auctionBudget', $event)"
+                                (blur)="onAuctionFieldBlur('auctionBudget')" />
+                              <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-jeopardy-gold/80">€</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1">
+                              @for (opt of auctionBudgetOptions; track opt) {
+                                <button
+                                  type="button"
+                                  (click)="auctionBudget.set(opt)"
+                                  [class]="'px-2 py-0.5 rounded-md text-[0.625rem] font-bold border transition-colors cursor-pointer ' +
+                                           (auctionBudget() === opt ? 'bg-jeopardy-gold/25 border-jeopardy-gold text-jeopardy-gold' : 'bg-black/25 border-white/10 text-white/55 hover:text-white hover:border-white/25')">
+                                  {{ opt }} €
+                                </button>
+                              }
+                            </div>
+                          </div>
+
+                          <div class="flex flex-col gap-1.5">
+                            <label for="auction-step" class="block text-[0.6875rem] font-bold text-white/80 uppercase tracking-wider">
+                              Mindest-Erhöhung / Gebotsschritt
+                            </label>
+                            <div class="relative">
+                              <input
+                                id="auction-step"
+                                type="text"
+                                inputmode="numeric"
+                                class="w-full bg-jeopardy-blue/25 border border-white/15 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-gold focus:ring-4 focus:ring-jeopardy-gold/20 outline-none px-3 py-2 pr-8 rounded-xl text-sm font-bold text-white transition-all duration-200"
+                                [value]="auctionStep()"
+                                (input)="onNumericInput('auctionStep', $event)"
+                                (blur)="onAuctionFieldBlur('auctionStep')" />
+                              <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-jeopardy-gold/80">€</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1">
+                              @for (opt of auctionStepOptions; track opt) {
+                                <button
+                                  type="button"
+                                  (click)="auctionStep.set(opt)"
+                                  [class]="'px-2 py-0.5 rounded-md text-[0.625rem] font-bold border transition-colors cursor-pointer ' +
+                                           (auctionStep() === opt ? 'bg-jeopardy-gold/25 border-jeopardy-gold text-jeopardy-gold' : 'bg-black/25 border-white/10 text-white/55 hover:text-white hover:border-white/25')">
+                                  +{{ opt }} €
+                                </button>
+                              }
+                            </div>
                           </div>
                         </div>
-                        <div class="flex flex-col gap-1">
-                          <label for="auction-step" class="block text-[0.6875rem] font-bold text-white/70 uppercase tracking-wider">Gebotsschritt</label>
-                          <div class="relative">
-                            <input
-                              id="auction-step"
-                              type="text"
-                              inputmode="numeric"
-                              class="w-full bg-jeopardy-blue/25 border border-white/10 hover:bg-jeopardy-blue/35 hover:border-white/25 focus:border-jeopardy-accent focus:ring-4 focus:ring-jeopardy-accent/25 outline-none px-3 py-2 pr-8 rounded-xl text-sm text-white transition-all duration-200"
-                              [value]="auctionStep()"
-                              (input)="onNumericInput('auctionStep', $event)" />
-                            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-white/50">€</span>
-                          </div>
-                        </div>
+
+                        <p class="text-[0.6875rem] text-white/75 leading-relaxed bg-black/25 border border-white/10 rounded-lg px-2.5 py-2">
+                          <span class="font-bold text-jeopardy-gold">📜 Bazar-Regeln:</span>
+                          Alle Spieler starten mit demselben Guthaben ({{ formatEuro(parsedAuctionBudget()) }}).
+                          Jeder kann per Schnellgebot oder Wunschbetrag um mindestens {{ formatEuro(parsedAuctionStep()) }} überbieten (max. Restguthaben).
+                          Am Ende werden die Originalpreise aufgedeckt — wer unter dem Originalpreis kauft, macht Gewinn!
+                        </p>
                       </div>
                     }
                   </div>
@@ -707,6 +753,15 @@
               <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                 🏷️ Was letzte Preis?
               </span>
+              @if (p2pService.gameState().priceGame?.playStyle === 'auction' && p2pService.gameState().priceGame?.auction; as lobbyAuction) {
+                <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-jeopardy-gold/20 text-jeopardy-gold border border-jeopardy-gold/30">
+                  🔨 Bazar · {{ formatEuro(lobbyAuction.startBudget) }} Startguthaben · +{{ formatEuro(lobbyAuction.step) }} Min.
+                </span>
+              } @else if (p2pService.gameState().priceGame) {
+                <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
+                  🎯 Preise schätzen
+                </span>
+              }
             } @else {
               <span class="text-[0.625rem] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-jeopardy-accent/20 text-blue-200 border border-jeopardy-accent/30">
                 ⚡ Jeopardy!
@@ -1712,7 +1767,7 @@
     <button 
       (click)="patchNotesModalOpen.set(true)"
       class="px-2.5 py-1 text-[0.625rem] font-bold text-white/40 hover:text-jeopardy-accent bg-white/[0.01] hover:bg-white/[0.05] border border-white/10 hover:border-jeopardy-accent/30 rounded-full transition-all duration-300 flex items-center gap-1 cursor-pointer shadow-md backdrop-blur-sm">
-      <span>v1.3.0</span>
+      <span>v1.3.1</span>
       <span class="w-1.5 h-1.5 rounded-full bg-jeopardy-accent animate-pulse"></span>
     </button>
   </div>
@@ -1747,11 +1802,25 @@
         <!-- Changelog Content -->
         <div class="flex-1 overflow-y-auto pr-2 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-white/10">
           
-          <!-- Version 1.3.0 -->
+          <!-- Version 1.3.1 -->
           <div class="flex flex-col gap-3">
             <div class="flex justify-between items-center gap-3 bg-jeopardy-accent/10 border border-jeopardy-accent/20 px-4 py-2 rounded-xl">
-              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.3.0 — Neuer Modus „Was letzte Preis?“, Produkt-Autocomplete &amp; Design-Update 🏷️</span>
+              <span class="text-sm font-black text-jeopardy-accent uppercase tracking-wider font-semibold">v1.3.1 — Bazar-Auktion Update, Admin-Countdown &amp; Statistik-Filter 🔨</span>
               <span class="text-[0.625rem] text-white/40 font-bold uppercase font-mono shrink-0">Aktuelle Version</span>
+            </div>
+            <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
+              <li><strong class="text-white">Überarbeiteter Bazar-Auktionsmodus 🔨:</strong> Alle Spieler starten mit demselben vom Admin festgelegten Startguthaben und bieten über Schnell-Buttons, Wunschbetrag oder All-In laufend mit – strikt begrenzt auf das eigene Restguthaben. Beim Zuschlag wird der Kaufpreis sofort vom Guthaben abgezogen, während der echte Preis verborgen bleibt.</li>
+              <li><strong class="text-white">Admin-Countdown („Zum Ersten, Zum Zweiten, Zum Dritten!“) ⏳:</strong> Der Admin steuert den Auktions-Countdown schrittweise mit animierten Bannern, Hammer-Effekten und passenden Sound-Cues. Jedes neue Gebot setzt den Countdown automatisch zurück.</li>
+              <li><strong class="text-white">Einzelauflösung am Spielende 💰:</strong> Erst nach allen Produkten werden die gekauften Artikel einzeln auf Freigabe des Admins aufgelöst. Jedes Produkt wird zum Originalpreis verkauft: Wer günstiger eingekauft hat, erhält die Differenz als Gewinn auf sein Restguthaben – wer am Ende am meisten Geld hat, gewinnt.</li>
+              <li><strong class="text-white">Geheime Produktbeschreibung nur für den Admin 🔒:</strong> Produktbeschreibungen (im Creator jetzt bis zu 1.000 Zeichen) sind für Mitspieler unsichtbar und werden sowohl im Spiel als auch im P2P-Datenstrom nur noch dem Admin zum Vorlesen angezeigt.</li>
+              <li><strong class="text-white">Admin-Panel Statistik &amp; Modus-Filter 📊:</strong> Neuer Bereich für „Was letzte Preis?“-Statistiken (Sets, Produkte, Ø-Preise, Top-Kategorien &amp; -Plattformen, Lobbies) sowie Modus-Filter (Alle, Jeopardy, Was letzte Preis?) im Dashboard und in der Quiz-Übersicht.</li>
+            </ul>
+          </div>
+
+          <!-- Version 1.3.0 -->
+          <div class="flex flex-col gap-3">
+            <div class="flex justify-between items-center bg-white/[0.02] border border-white/5 px-4 py-2 rounded-xl">
+              <span class="text-sm font-black text-white uppercase tracking-wider font-semibold">v1.3.0 — Neuer Modus „Was letzte Preis?“, Produkt-Autocomplete &amp; Design-Update 🏷️</span>
             </div>
             <ul class="list-disc pl-5 text-xs text-white/70 space-y-1.5 leading-relaxed">
               <li><strong class="text-white">Neuer Spielmodus „Was letzte Preis?“ 🏷️:</strong> Neben Jeopardy gibt es jetzt einen zweiten Modus, den du oben auf der Startseite wählst. Der Host zeigt Produkte und Inserate, alle Spieler geben ihre Preisschätzung ab, danach deckt der Host die Tipps auf (oder löst direkt auf). Wer dem echten Preis am nächsten kommt, bekommt einen Punkt, ein exakter Treffer gibt einen Bonus. Mit der Option „Nicht überbieten“ gehen zu hohe Tipps leer aus. Der Punktestand wird in „Pkt.“ geführt.</li>

@@ -664,8 +664,8 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
           this.errorMessage.set(`Der Produkttitel bei Produkt ${idx + 1} darf maximal 160 Zeichen lang sein.`);
           return;
         }
-        if (item.description && item.description.trim().length > 400) {
-          this.errorMessage.set(`Die Beschreibung bei Produkt ${idx + 1} darf maximal 400 Zeichen lang sein.`);
+        if (item.description && item.description.trim().length > 1000) {
+          this.errorMessage.set(`Die Beschreibung bei Produkt ${idx + 1} darf maximal 1000 Zeichen lang sein.`);
           return;
         }
         if (item.answer && item.answer.trim().length > 150) {
@@ -1001,8 +1001,8 @@ export class QuizCreatorComponent implements OnInit, OnDestroy {
       this.modalTextError.set('Der Produkttitel darf maximal 160 Zeichen lang sein.');
       return;
     }
-    if (desc.length > 400) {
-      this.modalTextError.set('Die Beschreibung darf maximal 400 Zeichen lang sein.');
+    if (desc.length > 1000) {
+      this.modalTextError.set('Die Beschreibung darf maximal 1000 Zeichen lang sein.');
       return;
     }
     if (note.length > 150) {

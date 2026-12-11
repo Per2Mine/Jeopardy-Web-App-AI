@@ -298,7 +298,12 @@
                   {{ item.text || 'Unbenanntes Produkt (klicken zum Bearbeiten)' }}
                 </h4>
                 @if (item.description) {
-                  <p class="text-[0.6875rem] text-white/50 line-clamp-2">{{ item.description }}</p>
+                  <div class="mt-1 rounded-lg bg-amber-500/8 border border-amber-400/20 px-2 py-1.5 flex flex-col gap-1">
+                    <span class="inline-flex items-center gap-1 self-start text-[0.5625rem] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                      🔒 Admin-Text
+                    </span>
+                    <p class="text-[0.6875rem] text-white/65 line-clamp-2 leading-snug">{{ item.description }}</p>
+                  </div>
                 }
                 <div class="flex items-center gap-2 mt-1">
                   <span [class]="'text-sm font-black ' + (item.value > 0 ? 'text-jeopardy-gold' : 'text-white/30')">
@@ -609,14 +614,32 @@
             </app-input>
           </div>
 
-          <app-input
-            label="Beschreibung / Inserat-Text (optional)"
-            placeholder="z.B. Nur Abholung, keine Rücknahme, Kenner wissen Bescheid..."
-            type="textarea"
-            [rows]="3"
-            [(value)]="modalPriceDescription"
-            [maxLength]="400">
-          </app-input>
+          <div class="flex flex-col gap-1.5 rounded-2xl border border-amber-400/20 bg-amber-500/[0.04] p-3.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label for="price-description" class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200 uppercase tracking-widest">
+                <span aria-hidden="true">🔒</span>
+                <span>Produktbeschreibung (Nur für Admin zum Vorlesen)</span>
+              </label>
+              <span
+                [class]="'text-[0.6875rem] font-mono font-bold tabular-nums ' +
+                         (modalPriceDescription().length > 900 ? 'text-red-400' :
+                          modalPriceDescription().length > 750 ? 'text-amber-300' : 'text-white/50')">
+                {{ modalPriceDescription().length }} / 1000
+              </span>
+            </div>
+            <p id="price-description-hint" class="text-[0.6875rem] text-white/55 leading-relaxed">
+              Spieler sehen diese Beschreibung im Spiel nicht — ideal zum Vorlesen und für Details wie Zustand, Lieferumfang oder Besonderheiten.
+            </p>
+            <textarea
+              id="price-description"
+              rows="4"
+              maxlength="1000"
+              aria-describedby="price-description-hint"
+              placeholder="z.B. Originalverpackung vorhanden, leichte Gebrauchsspuren am Rand, inklusive Ladekabel — ideal zum Vorlesen..."
+              [value]="modalPriceDescription()"
+              (input)="modalPriceDescription.set($any($event.target).value)"
+              class="w-full px-4 py-3 bg-jeopardy-blue/25 hover:bg-jeopardy-blue/35 focus:bg-jeopardy-blue/45 border border-white/10 hover:border-white/25 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/20 text-white placeholder-white/30 rounded-xl outline-none transition-all duration-200 text-sm leading-relaxed resize-y"></textarea>
+          </div>
 
           <!-- Product Image Upload -->
           <div class="flex flex-col gap-1.5">

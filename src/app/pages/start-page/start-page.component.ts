@@ -38,9 +38,19 @@ export class StartPageComponent implements OnDestroy {
   // Selected Game Mode at the start ('jeopardy' | 'was_letzte_preis')
   selectedGameMode = signal<GameMode>('jeopardy');
   priceOverbidRule = signal(true); // "Nicht überbieten" rule (default ON)
-  priceStyle = signal<'guess' | 'auction'>('guess'); // "Was letzte Preis?": Schätzen vs. Auktion mit Startbudget
+  priceStyle = signal<'guess' | 'auction'>('auction'); // "Was letzte Preis?": Bazar/Auktion (Startguthaben) vs. Schätzen
   auctionBudget = signal('1100');
   auctionStep = signal('10');
+
+  parsedAuctionBudget = computed(() => {
+    const n = parseInt(this.auctionBudget(), 10);
+    return Number.isFinite(n) && n >= 10 ? Math.min(1000000, n) : 1100;
+  });
+
+  parsedAuctionStep = computed(() => {
+    const n = parseInt(this.auctionStep(), 10);
+    return Number.isFinite(n) && n >= 1 ? Math.min(100000, n) : 10;
+  });
 
   onNumericInput(field: 'auctionBudget' | 'auctionStep', event: Event) {
     const input = event.target as HTMLInputElement;
@@ -50,7 +60,21 @@ export class StartPageComponent implements OnDestroy {
     }
     this[field].set(digitsOnly);
   }
-  readonly auctionBudgetOptions = ['500', '800', '1000', '1100', '1200', '1500', '2000'];
+
+  onAuctionFieldBlur(field: 'auctionBudget' | 'auctionStep') {
+    if (field === 'auctionBudget') {
+      this.auctionBudget.set(String(this.parsedAuctionBudget()));
+    } else {
+      this.auctionStep.set(String(this.parsedAuctionStep()));
+    }
+  }
+
+  formatEuro(amount: number): string {
+    if (!Number.isFinite(amount)) return '0 €';
+    return `${amount.toLocaleString('de-DE', { maximumFractionDigits: 2 })} €`;
+  }
+
+  readonly auctionBudgetOptions = ['500', '1000', '1100', '1500', '2000'];
   readonly auctionStepOptions = ['1', '5', '10', '25', '50', '100'];
 
   // Lobby Quiz Change Control
@@ -726,8 +750,8 @@ export class StartPageComponent implements OnDestroy {
         this.selectedGameMode(),
         this.priceOverbidRule(),
         this.priceStyle(),
-        parseInt(this.auctionBudget()),
-        parseInt(this.auctionStep())
+        this.parsedAuctionBudget(),
+        this.parsedAuctionStep()
       );
     } catch (err: any) {
       this.joinError.set(this.p2pService.errorMessage() || 'Raumerstellung fehlgeschlagen.');

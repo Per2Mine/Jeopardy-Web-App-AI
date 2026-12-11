@@ -215,10 +215,146 @@ app.post('/api/admin/login', adminAuthLimiter, async (req, res) => {
   }
 });
 
+// Helper to safely compute comprehensive "Was letzte Preis?" statistics
+async function computeWlpStats(dbInstance) {
+  const wlpRows = await dbInstance.all(`
+    SELECT q.id, q.name, q.icon, q.user_email, q.categories, q.is_complete, q.is_public, q.created_at, u.username as creator_username
+    FROM quizzes q
+    LEFT JOIN users u ON q.user_email = u.email
+    WHERE q.game_mode = 'was_letzte_preis'
+    ORDER BY q.created_at DESC
+  `);
+
+  const lobbyRow = await dbInstance.get(`
+    SELECT
+      COUNT(*) as totalLobbies,
+      COALESCE(SUM(CASE WHEN created_at >= date('now', 'start of day') THEN 1 ELSE 0 END), 0) as lobbiesToday,
+      COALESCE(SUM(CASE WHEN created_at >= date('now', '-7 days') THEN 1 ELSE 0 END), 0) as lobbiesLast7Days,
+      COALESCE(SUM(CASE WHEN created_at >= date('now', '-30 days') THEN 1 ELSE 0 END), 0) as lobbiesLast30Days
+    FROM lobby_creations
+    WHERE game_mode = 'was_letzte_preis'
+  `);
+
+  const totalQuizzes = wlpRows.length;
+  let publicQuizzes = 0;
+  let completeQuizzes = 0;
+  let totalProducts = 0;
+  let priceSum = 0;
+  let priceCount = 0;
+  let maxProductPrice = 0;
+  let minProductPrice = null;
+  let productsWithDescription = 0;
+  let productsWithImage = 0;
+  const categoryCounts = new Map();
+  const platformCounts = new Map();
+  const recentWlpQuizzes = [];
+
+  for (const row of wlpRows) {
+    if (row.is_public === 1) publicQuizzes++;
+    if (row.is_complete === 1) completeQuizzes++;
+
+    let productCount = 0;
+    try {
+      const parsed = JSON.parse(row.categories);
+      if (Array.isArray(parsed)) {
+        for (const cat of parsed) {
+          if (!cat || !Array.isArray(cat.questions)) continue;
+          for (const item of cat.questions) {
+            if (!item || typeof item !== 'object') continue;
+            productCount++;
+            totalProducts++;
+
+            const rawPrice = item.value;
+            if (rawPrice !== null && rawPrice !== undefined && rawPrice !== '') {
+              const price = typeof rawPrice === 'number' ? rawPrice : Number(rawPrice);
+              if (Number.isFinite(price) && price >= 0) {
+                priceSum += price;
+                priceCount++;
+                if (price > maxProductPrice) maxProductPrice = price;
+                if (minProductPrice === null || price < minProductPrice) minProductPrice = price;
+              }
+            }
+
+            if (typeof item.description === 'string' && item.description.trim().length > 0) {
+              productsWithDescription++;
+            }
+
+            if (
+              (typeof item.image === 'string' && item.image.trim().length > 0) ||
+              item.hasImage === true ||
+              Boolean(item.mediaId)
+            ) {
+              productsWithImage++;
+            }
+
+            if (typeof item.category === 'string' && item.category.trim().length > 0) {
+              const catName = item.category.trim();
+              categoryCounts.set(catName, (categoryCounts.get(catName) || 0) + 1);
+            }
+
+            if (typeof item.platform === 'string' && item.platform.trim().length > 0) {
+              const platName = item.platform.trim();
+              platformCounts.set(platName, (platformCounts.get(platName) || 0) + 1);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      // Ignore corrupted JSON safely
+    }
+
+    if (recentWlpQuizzes.length < 5) {
+      recentWlpQuizzes.push({
+        id: row.id,
+        name: row.name,
+        icon: row.icon || '🏷️',
+        creator: row.creator_username || row.user_email,
+        creatorEmail: row.user_email,
+        productCount,
+        isPublic: row.is_public === 1,
+        isComplete: row.is_complete === 1,
+        created_at: row.created_at
+      });
+    }
+  }
+
+  const topCategories = Array.from(categoryCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
+
+  const topPlatforms = Array.from(platformCounts.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
+
+  return {
+    totalQuizzes,
+    publicQuizzes,
+    privateQuizzes: totalQuizzes - publicQuizzes,
+    completeQuizzes,
+    totalLobbies: lobbyRow ? lobbyRow.totalLobbies : 0,
+    lobbiesToday: lobbyRow ? lobbyRow.lobbiesToday : 0,
+    lobbiesLast7Days: lobbyRow ? lobbyRow.lobbiesLast7Days : 0,
+    lobbiesLast30Days: lobbyRow ? lobbyRow.lobbiesLast30Days : 0,
+    totalProducts,
+    avgProductsPerQuiz: totalQuizzes > 0 ? Math.round((totalProducts / totalQuizzes) * 10) / 10 : 0,
+    avgProductPrice: priceCount > 0 ? Math.round((priceSum / priceCount) * 100) / 100 : 0,
+    maxProductPrice: priceCount > 0 ? Math.round(maxProductPrice * 100) / 100 : 0,
+    minProductPrice: minProductPrice !== null ? Math.round(minProductPrice * 100) / 100 : 0,
+    productsWithDescription,
+    productsWithImage,
+    topCategories,
+    topPlatforms,
+    recentWlpQuizzes
+  };
+}
+
 // 2. Stats API
 app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
   try {
     const range = req.query.range || 'days';
+    const rawMode = req.query.mode;
+    const mode = (rawMode === 'jeopardy' || rawMode === 'was_letzte_preis') ? rawMode : 'all';
+
     let dateFormat = '%Y-%m-%d';
     let timeConstraint = "-30 days";
 
@@ -233,10 +369,14 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
     const userCountRow = await db.get('SELECT COUNT(*) as count FROM users');
     const quizCountRow = await db.get('SELECT COUNT(*) as count FROM quizzes');
     const wlpQuizRow = await db.get("SELECT COUNT(*) as count FROM quizzes WHERE game_mode = 'was_letzte_preis'");
+    const jeopardyQuizRow = await db.get("SELECT COUNT(*) as count FROM quizzes WHERE game_mode != 'was_letzte_preis' OR game_mode IS NULL");
     const publicQuizRow = await db.get('SELECT COUNT(*) as count FROM quizzes WHERE is_public = 1');
+    const wlpPublicQuizRow = await db.get("SELECT COUNT(*) as count FROM quizzes WHERE is_public = 1 AND game_mode = 'was_letzte_preis'");
+    const jeopardyPublicQuizRow = await db.get("SELECT COUNT(*) as count FROM quizzes WHERE is_public = 1 AND (game_mode != 'was_letzte_preis' OR game_mode IS NULL)");
     const favoriteRow = await db.get('SELECT COUNT(*) as count FROM user_favorites');
     const lobbyCountRow = await db.get('SELECT COUNT(*) as count FROM lobby_creations');
     const wlpLobbyRow = await db.get("SELECT COUNT(*) as count FROM lobby_creations WHERE game_mode = 'was_letzte_preis'");
+    const jeopardyLobbyRow = await db.get("SELECT COUNT(*) as count FROM lobby_creations WHERE game_mode != 'was_letzte_preis' OR game_mode IS NULL");
     const requestCountRow = await db.get("SELECT COUNT(*) as count FROM request_logs WHERE created_at >= date('now', 'start of day')");
 
     // Recent registrations
@@ -251,8 +391,24 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
       ORDER BY date ASC
     `);
 
-    // Quizzes stats over time
-    const quizStats = await db.all(`
+    // Mode-specific quiz stats over time
+    const wlpQuizStats = await db.all(`
+      SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
+      FROM quizzes 
+      WHERE game_mode = 'was_letzte_preis' AND created_at >= date('now', '${timeConstraint}')
+      GROUP BY date 
+      ORDER BY date ASC
+    `);
+
+    const jeopardyQuizStats = await db.all(`
+      SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
+      FROM quizzes 
+      WHERE (game_mode != 'was_letzte_preis' OR game_mode IS NULL) AND created_at >= date('now', '${timeConstraint}')
+      GROUP BY date 
+      ORDER BY date ASC
+    `);
+
+    const allQuizStats = await db.all(`
       SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
       FROM quizzes 
       WHERE created_at >= date('now', '${timeConstraint}')
@@ -260,14 +416,38 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
       ORDER BY date ASC
     `);
 
-    // Lobby creations stats over time
-    const lobbyStats = await db.all(`
+    // Mode-specific lobby creation stats over time
+    const wlpLobbyStats = await db.all(`
+      SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
+      FROM lobby_creations 
+      WHERE game_mode = 'was_letzte_preis' AND created_at >= date('now', '${timeConstraint}')
+      GROUP BY date 
+      ORDER BY date ASC
+    `);
+
+    const jeopardyLobbyStats = await db.all(`
+      SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
+      FROM lobby_creations 
+      WHERE (game_mode != 'was_letzte_preis' OR game_mode IS NULL) AND created_at >= date('now', '${timeConstraint}')
+      GROUP BY date 
+      ORDER BY date ASC
+    `);
+
+    const allLobbyStats = await db.all(`
       SELECT strftime('${dateFormat}', created_at) as date, COUNT(*) as count 
       FROM lobby_creations 
       WHERE created_at >= date('now', '${timeConstraint}')
       GROUP BY date 
       ORDER BY date ASC
     `);
+
+    const quizStats = mode === 'was_letzte_preis'
+      ? wlpQuizStats
+      : (mode === 'jeopardy' ? jeopardyQuizStats : allQuizStats);
+
+    const lobbyStats = mode === 'was_letzte_preis'
+      ? wlpLobbyStats
+      : (mode === 'jeopardy' ? jeopardyLobbyStats : allLobbyStats);
 
     // Request traffic stats over time
     const trafficStats = await db.all(`
@@ -277,6 +457,9 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
       GROUP BY date 
       ORDER BY date ASC
     `);
+
+    // Comprehensive WLP statistics
+    const wlpStats = await computeWlpStats(db);
 
     // Database size calculation
     let dbSize = 'Unknown';
@@ -295,14 +478,19 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
     }
 
     res.json({
+      mode,
       totals: {
         users: userCountRow ? userCountRow.count : 0,
         quizzes: quizCountRow ? quizCountRow.count : 0,
         wlpQuizzes: wlpQuizRow ? wlpQuizRow.count : 0,
+        jeopardyQuizzes: jeopardyQuizRow ? jeopardyQuizRow.count : 0,
         publicQuizzes: publicQuizRow ? publicQuizRow.count : 0,
+        wlpPublicQuizzes: wlpPublicQuizRow ? wlpPublicQuizRow.count : 0,
+        jeopardyPublicQuizzes: jeopardyPublicQuizRow ? jeopardyPublicQuizRow.count : 0,
         favorites: favoriteRow ? favoriteRow.count : 0,
         lobbies: lobbyCountRow ? lobbyCountRow.count : 0,
         wlpLobbies: wlpLobbyRow ? wlpLobbyRow.count : 0,
+        jeopardyLobbies: jeopardyLobbyRow ? jeopardyLobbyRow.count : 0,
         requests: requestCountRow ? requestCountRow.count : 0,
         dbSize
       },
@@ -311,7 +499,12 @@ app.get('/api/admin/stats', authenticateAdmin, async (req, res) => {
       signupStats,
       quizStats,
       lobbyStats,
-      trafficStats
+      wlpQuizStats,
+      wlpLobbyStats,
+      jeopardyQuizStats,
+      jeopardyLobbyStats,
+      trafficStats,
+      wlpStats
     });
   } catch (err) {
     console.error('[Admin Panel] Stats fetch error:', err);
@@ -415,10 +608,21 @@ app.post('/api/admin/users/reset-password', authenticateAdmin, async (req, res) 
 // 6. Quizzes List
 app.get('/api/admin/quizzes', authenticateAdmin, async (req, res) => {
   try {
+    const rawMode = req.query.gameMode || req.query.mode || 'all';
+    const modeFilter = (rawMode === 'jeopardy' || rawMode === 'was_letzte_preis') ? rawMode : 'all';
+
+    let whereClause = '';
+    if (modeFilter === 'was_letzte_preis') {
+      whereClause = "WHERE q.game_mode = 'was_letzte_preis'";
+    } else if (modeFilter === 'jeopardy') {
+      whereClause = "WHERE (q.game_mode != 'was_letzte_preis' OR q.game_mode IS NULL)";
+    }
+
     const rows = await db.all(`
       SELECT q.id, q.name, q.user_email, q.categories, q.icon, q.game_mode, q.is_complete, q.is_public, q.created_at, q.updated_at, u.username as creator_username 
       FROM quizzes q 
       JOIN users u ON q.user_email = u.email 
+      ${whereClause}
       ORDER BY q.created_at DESC
     `);
 

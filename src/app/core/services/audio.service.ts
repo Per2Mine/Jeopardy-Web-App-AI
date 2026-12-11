@@ -926,6 +926,190 @@ export class AudioService {
       console.warn('Failed to play game end fanfare:', e);
     }
   }
+
+  /**
+   * Auction Sound 1: Crisp ascending coin/bid chime when a new bid is placed
+   */
+  playBidSound() {
+    try {
+      const baseVol = this.muted() ? 0 : this.volume() * 0.22;
+      if (baseVol <= 0.001) return;
+
+      const ctx = this.getAudioContext();
+      const now = ctx.currentTime;
+
+      const notes = [
+        { freq: 783.99, offset: 0.0, dur: 0.09 }, // G5
+        { freq: 1046.50, offset: 0.06, dur: 0.14 } // C6
+      ];
+
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const gainNode = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(n.freq, now + n.offset);
+
+        gainNode.gain.setValueAtTime(0.0001, now + n.offset);
+        gainNode.gain.linearRampToValueAtTime(baseVol, now + n.offset + 0.01);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, now + n.offset + n.dur);
+
+        osc.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        osc.start(now + n.offset);
+        osc.stop(now + n.offset + n.dur + 0.01);
+      }
+    } catch (e) {
+      console.warn('Failed to play bid sound:', e);
+    }
+  }
+
+  /**
+   * Auction Sound 2: Dramatic ascending auctioneer call ("Zum Ersten!", "Zum Zweiten!", "Zum Dritten!")
+   */
+  playCountdownCallSound(stage: 1 | 2 | 3) {
+    try {
+      const baseVol = this.muted() ? 0 : this.volume() * 0.26;
+      if (baseVol <= 0.001) return;
+
+      const ctx = this.getAudioContext();
+      const now = ctx.currentTime;
+
+      const freqsByStage: Record<1 | 2 | 3, number[]> = {
+        1: [440.00],           // A4 - "Zum Ersten!"
+        2: [554.37],           // C#5 - "Zum Zweiten!"
+        3: [659.25, 880.00]    // E5 -> A5 double-ring - "Zum Dritten!"
+      };
+      const notes = freqsByStage[stage] || [440.00];
+
+      notes.forEach((freq, idx) => {
+        const offset = idx * 0.09;
+        const dur = stage === 3 && idx === 1 ? 0.34 : 0.22;
+        const osc = ctx.createOscillator();
+        const gainNode = ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + offset);
+
+        gainNode.gain.setValueAtTime(0.0001, now + offset);
+        gainNode.gain.linearRampToValueAtTime(baseVol, now + offset + 0.015);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+
+        osc.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur + 0.02);
+      });
+    } catch (e) {
+      console.warn('Failed to play countdown call sound:', e);
+    }
+  }
+
+  /**
+   * Auction Sound 3: Wooden gavel double-knock ("Zuschlag!")
+   */
+  playGavelSound() {
+    try {
+      const baseVol = this.muted() ? 0 : this.volume() * 0.38;
+      if (baseVol <= 0.001) return;
+
+      const ctx = this.getAudioContext();
+      const now = ctx.currentTime;
+
+      const playKnock = (offset: number, startFreq: number, endFreq: number) => {
+        const osc = ctx.createOscillator();
+        const gainNode = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(startFreq, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, now + offset + 0.08);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900, now + offset);
+
+        gainNode.gain.setValueAtTime(baseVol, now + offset);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+
+        osc.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(ctx.destination);
+
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.13);
+      };
+
+      // Double wooden gavel strike
+      playKnock(0.0, 210, 62);
+      playKnock(0.13, 240, 68);
+    } catch (e) {
+      console.warn('Failed to play gavel sound:', e);
+    }
+  }
+
+  /**
+   * Auction Sound 4: Profit vs. loss reveal stinger at AUCTION_REVEAL
+   */
+  playProfitRevealSound(isProfit: boolean) {
+    try {
+      const baseVol = this.muted() ? 0 : this.volume() * 0.24;
+      if (baseVol <= 0.001) return;
+
+      const ctx = this.getAudioContext();
+      const now = ctx.currentTime;
+
+      if (isProfit) {
+        const notes = [
+          { freq: 523.25, offset: 0.0, dur: 0.22 },  // C5
+          { freq: 659.25, offset: 0.07, dur: 0.22 }, // E5
+          { freq: 783.99, offset: 0.14, dur: 0.25 }, // G5
+          { freq: 1046.50, offset: 0.21, dur: 0.48 } // C6
+        ];
+        for (const n of notes) {
+          const osc = ctx.createOscillator();
+          const gainNode = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(n.freq, now + n.offset);
+
+          gainNode.gain.setValueAtTime(0.0001, now + n.offset);
+          gainNode.gain.linearRampToValueAtTime(baseVol, now + n.offset + 0.02);
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, now + n.offset + n.dur);
+
+          osc.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          osc.start(now + n.offset);
+          osc.stop(now + n.offset + n.dur + 0.02);
+        }
+      } else {
+        const notes = [
+          { freq: 329.63, offset: 0.0, dur: 0.22 },  // E4
+          { freq: 277.18, offset: 0.16, dur: 0.38 }  // C#4 descending minor feel
+        ];
+        for (const n of notes) {
+          const osc = ctx.createOscillator();
+          const gainNode = ctx.createGain();
+          const filter = ctx.createBiquadFilter();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(n.freq, now + n.offset);
+          osc.frequency.linearRampToValueAtTime(n.freq * 0.9, now + n.offset + n.dur);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(750, now + n.offset);
+
+          gainNode.gain.setValueAtTime(baseVol * 0.85, now + n.offset);
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, now + n.offset + n.dur);
+
+          osc.connect(filter);
+          filter.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          osc.start(now + n.offset);
+          osc.stop(now + n.offset + n.dur + 0.02);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to play profit reveal sound:', e);
+    }
+  }
 }
 
 /**
