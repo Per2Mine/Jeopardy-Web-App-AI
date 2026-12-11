@@ -380,16 +380,16 @@
                 <div
                   role="status"
                   aria-live="assertive"
-                  [class]="'auction-call-banner px-5 py-4 flex items-center justify-between gap-4 ' +
-                           (au.countdownStage === 1 ? 'auction-call-stage-1 text-amber-200' :
-                            au.countdownStage === 2 ? 'auction-call-stage-2 text-orange-200' :
-                                                      'auction-call-stage-3 text-red-100')">
+                  [class]="'relative overflow-hidden rounded-2xl px-5 py-4 flex items-center justify-between gap-4 border-2 animate-scale-up ' +
+                           (au.countdownStage === 1 ? 'auction-call-1 bg-gradient-to-br from-amber-500/20 to-amber-700/15 border-amber-400/55 text-amber-200' :
+                            au.countdownStage === 2 ? 'auction-call-2 bg-gradient-to-br from-orange-500/25 to-orange-700/20 border-orange-400/75 text-orange-200' :
+                                                      'auction-call-3 bg-gradient-to-br from-red-600/35 to-jeopardy-gold/25 border-red-400/85 text-red-100 shadow-[0_0_40px_rgba(239,68,68,0.55)]')">
                   <div class="flex items-center gap-3.5 min-w-0">
                     <div class="relative w-11 h-11 rounded-full bg-black/35 border border-white/25 flex items-center justify-center shrink-0">
                       @if (au.countdownStage >= 2) {
-                        <span class="auction-shockwave-ring" aria-hidden="true"></span>
+                        <span class="shockwave-ring" aria-hidden="true"></span>
                       }
-                      <span class="auction-gavel-swing text-2xl" aria-hidden="true">
+                      <span class="gavel-swing text-2xl" aria-hidden="true">
                         {{ au.countdownStage === 1 ? '☝️' : (au.countdownStage === 2 ? '✌️' : '🔨') }}
                       </span>
                     </div>
@@ -417,8 +417,13 @@
 
               <!-- Live Highest Bid Card -->
               <div
-                [class]="'bid-card-shell rounded-2xl border border-jeopardy-gold/35 bg-gradient-to-br from-jeopardy-gold/12 via-black/30 to-emerald-500/8 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ' +
-                         (au.bidCount > 0 ? (au.bidCount % 2 === 0 ? 'bid-pop-even' : 'bid-pop-odd') : '')">
+                [class]="'relative overflow-hidden rounded-2xl border border-jeopardy-gold/35 bg-gradient-to-br from-jeopardy-gold/12 via-black/30 to-emerald-500/8 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ' +
+                         (au.bidCount > 0 ? (au.bidCount % 2 === 0 ? 'bid-pop-a' : 'bid-pop-b') : '')">
+                @if (au.bidCount > 0) {
+                  @for (c of [au.bidCount]; track c) {
+                    <span class="bid-shimmer pointer-events-none absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-transparent via-white/15 to-transparent" aria-hidden="true"></span>
+                  }
+                }
                 <div class="flex flex-col gap-1">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-[0.625rem] font-black uppercase tracking-widest text-jeopardy-gold">Höchstgebot</span>
@@ -607,10 +612,10 @@
             @let lot = au.lots[au.lots.length - 1];
             <div class="flex flex-col gap-4">
               @if (lot && lot.winnerId) {
-                <div class="auction-sold-banner p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border-2 border-jeopardy-gold/60 flex flex-col sm:flex-row items-center justify-center gap-5 animate-scale-up">
+                <div class="relative overflow-hidden shadow-[0_0_45px_rgba(241,184,20,0.22)] p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-jeopardy-gold/20 to-emerald-500/20 border-2 border-jeopardy-gold/60 flex flex-col sm:flex-row items-center justify-center gap-5 animate-scale-up">
                   <div class="relative flex items-center justify-center shrink-0">
                     <app-avatar [color]="lot.winnerColor" [avatar]="lot.winnerAvatar || ''" [name]="lot.winnerName" [size]="72" mood="winner"></app-avatar>
-                    <span class="auction-gavel-slam absolute -top-2 -right-2 text-3xl drop-shadow-lg" aria-hidden="true">🔨</span>
+                    <span class="gavel-slam absolute -top-2 -right-2 text-3xl drop-shadow-lg" aria-hidden="true">🔨</span>
                   </div>
                   <div class="text-center sm:text-left">
                     <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-jeopardy-gold bg-black/30 px-3 py-1 rounded-full border border-jeopardy-gold/35 mb-2">
@@ -664,10 +669,10 @@
               @if (spot) {
                 @let spotImage = getLotImage(spot);
                 @let profit = lotProfit(spot);
+                @for (rev of [au.revealIndex]; track rev) {
                 <div
-                  [class]="'rounded-2xl border-2 p-5 sm:p-6 bg-gradient-to-br from-black/45 via-jeopardy-blue/20 to-black/45 shadow-2xl ' +
-                           (spot.winnerId ? (profit >= 0 ? 'border-emerald-400/55' : 'border-red-400/50') : 'border-white/20') + ' ' +
-                           (au.revealIndex % 2 === 0 ? 'lot-reveal-even' : 'lot-reveal-odd')">
+                  [class]="'rounded-2xl border-2 p-5 sm:p-6 bg-gradient-to-br from-black/45 via-jeopardy-blue/20 to-black/45 shadow-2xl animate-scale-up ' +
+                           (spot.winnerId ? (profit >= 0 ? 'border-emerald-400/55' : 'border-red-400/50') : 'border-white/20')">
                   <div class="grid grid-cols-1 md:grid-cols-5 gap-5 items-center">
                     <div class="md:col-span-2 flex items-center justify-center">
                       @if (spotImage) {
@@ -732,6 +737,7 @@
                     </div>
                   </div>
                 </div>
+                }
               } @else {
                 <div class="p-6 rounded-2xl bg-black/30 border border-jeopardy-gold/25 text-center flex flex-col items-center gap-2">
                   <span class="text-4xl" aria-hidden="true">🔍</span>
@@ -1893,9 +1899,9 @@
 
   <!-- TURN CHANGE OVERLAY ANIMATION -->
   @if (showTurnOverlay()) {
-    <div class="turn-flyover-container" aria-live="polite">
+    <div class="fixed top-1/2 inset-x-0 -translate-y-1/2 z-[100] pointer-events-none" aria-live="polite">
       <div class="turn-flyover-banner">
-        <div class="turn-flyover-content">
+        <div class="[transform:skewX(12deg)] flex items-center gap-4">
           @if (turnOverlayAvatar()) {
             <app-avatar 
               [color]="turnOverlayColor()" 
